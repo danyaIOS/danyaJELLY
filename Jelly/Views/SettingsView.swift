@@ -9,11 +9,9 @@ import UIKit
 struct SettingsView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
-    @EnvironmentObject private var store: TendiesStore
     let onClose: () -> Void
     @State private var logCopied = false
     @State private var showLanguagePicker = false
-    @State private var guideSheet: InstallGuide?
     @State private var siriStatusKey: String = ShortcutsAccess.currentKey
 
     private var appVersion: String {
@@ -29,7 +27,6 @@ struct SettingsView: View {
                 VStack(spacing: 16) {
                     header
                     languageCard
-                    guideCard
                     telegramCard
                     diagnosticsCard
                     shortcutsCard
@@ -40,10 +37,6 @@ struct SettingsView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 24)
             }
-        }
-        .sheet(item: $guideSheet) { guide in
-            InstallGuideSheet(guide: guide)
-                .environmentObject(loc)
         }
         .preferredColorScheme(.dark)
     }
@@ -130,41 +123,6 @@ struct SettingsView: View {
                 .environmentObject(loc)
                 .jellySheetSmallDetent(height: 230)
         }
-    }
-
-    // MARK: - Wallpaper guide
-
-    private var guideCard: some View {
-        Button {
-            guideSheet = store.makeGuide(loc: loc)
-        } label: {
-            GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 16) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(JellyPalette.buttonGradient)
-                            .frame(width: 44, height: 44)
-                        Image(systemName: "book.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(.black)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(loc.t("settings_guide_title"))
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                        Text(loc.t("settings_guide_subtitle"))
-                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                            .foregroundColor(JellyPalette.brightGray)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(JellyPalette.brightGray)
-                }
-            }
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Telegram

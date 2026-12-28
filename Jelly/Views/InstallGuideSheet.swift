@@ -2,9 +2,9 @@
 //  InstallGuideSheet.swift
 //  Jelly
 //
-//  Compact step-by-step guide: larger text in a smaller sheet, sized so all
-//  steps fit without scrolling. The "installed" header appears only right after
-//  an install; from Settings it shows the plain instruction.
+//  Compact post-install guide: warns about the quick refresh and tells where
+//  to find the pack in the wallpaper gallery. The "installed" header appears
+//  only right after an install; from a pack card it shows the plain instruction.
 //
 
 import SwiftUI
@@ -26,30 +26,7 @@ struct InstallGuideSheet: View {
                         if guide.justInstalled {
                             refreshNotice
                         }
-                        GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 12) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                step(
-                                    number: 1,
-                                    title: loc.t("wallpaper_guide_step1_title"),
-                                    text: loc.t("wallpaper_guide_step1")
-                                )
-                                step(
-                                    number: 2,
-                                    title: loc.t("wallpaper_guide_step2_title"),
-                                    text: loc.t("wallpaper_guide_step2")
-                                )
-                                step(
-                                    number: 3,
-                                    title: loc.t("wallpaper_guide_step3_title"),
-                                    text: loc.f("wallpaper_guide_step3", guide.name)
-                                )
-                                step(
-                                    number: 4,
-                                    title: loc.t("wallpaper_guide_step4_title"),
-                                    text: loc.t("wallpaper_guide_step4")
-                                )
-                            }
-                        }
+                        findCard
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -59,7 +36,7 @@ struct InstallGuideSheet: View {
                 footer
             }
         }
-        .jellySheetSmallDetent(height: guide.justInstalled ? 590 : 450)
+        .jellySheetSmallDetent(height: guide.justInstalled ? 440 : 320)
         .onDisappear {
             // Right after an install run the silent quick refresh so PosterBoard
             // re-reads its descriptor store and the new pack shows up in the gallery.
@@ -85,6 +62,26 @@ struct InstallGuideSheet: View {
                         .foregroundColor(.white)
                     Text(loc.t("wallpaper_refresh_note"))
                         .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(JellyPalette.lightGray)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var findCard: some View {
+        GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "photo.stack.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 22, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(loc.t("wallpaper_find_title"))
+                        .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text(loc.f("wallpaper_find_note", guide.name))
+                        .font(.system(size: 13.5, weight: .medium, design: .rounded))
                         .foregroundColor(JellyPalette.lightGray)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -185,26 +182,6 @@ struct InstallGuideSheet: View {
                 closeButton
             }
             .padding(.top, 2)
-        }
-    }
-
-    private func step(number: Int, title: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(number)")
-                .font(.system(size: 11.5, weight: .heavy, design: .rounded))
-                .foregroundColor(.white)
-                .frame(width: 22, height: 22)
-                .background(JellyPalette.gray.opacity(0.8), in: Circle())
-                .overlay(Circle().strokeBorder(JellyPalette.brightGray.opacity(0.4), lineWidth: 1))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 14.5, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                Text(text)
-                    .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                    .foregroundColor(JellyPalette.lightGray)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }

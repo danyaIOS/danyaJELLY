@@ -117,13 +117,13 @@ struct WallpapersView: View {
     }
 
     private var emptyState: some View {
-        GlassCard(tint: JellyPalette.pink.opacity(0.12), padding: 24) {
+        GlassCard(tint: JellyPalette.sky.opacity(0.12), padding: 24) {
             VStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .fill(JellyPalette.buttonGradient)
                         .frame(width: 88, height: 88)
-                        .shadow(color: JellyPalette.pink.opacity(0.45), radius: 18, x: 0, y: 8)
+                        .shadow(color: JellyPalette.sky.opacity(0.45), radius: 18, x: 0, y: 8)
                     Image(systemName: "sparkles.rectangle.stack.fill")
                         .font(.system(size: 36, weight: .bold))
                         .foregroundColor(.white)
@@ -209,7 +209,7 @@ struct WallpapersView: View {
                 .buttonStyle(JellyPrimaryButtonStyle(
                     colors: pack.isInstalled
                         ? [JellyPalette.cyan, JellyPalette.violet]
-                        : [JellyPalette.pink, JellyPalette.violet, JellyPalette.cyan]
+                        : [JellyPalette.sky, JellyPalette.violet, JellyPalette.cyan]
                 ))
                 .disabled(store.installingPackID != nil)
             }

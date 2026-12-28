@@ -97,7 +97,7 @@ struct SettingsView: View {
         switch engine.phase {
         case .active: return Color(red: 0.30, green: 0.95, blue: 0.62)
         case .working: return Color(red: 1.00, green: 0.86, blue: 0.35)
-        case .failed: return Color(red: 1.00, green: 0.45, blue: 0.58)
+        case .failed: return Color(red: 1.00, green: 0.58, blue: 0.28)
         case .idle: return Color.white.opacity(0.8)
         }
     }
@@ -226,12 +226,12 @@ struct SettingsView: View {
     }
 
     private var shortcutsCard: some View {
-        GlassCard(tint: JellyPalette.pink.opacity(0.12)) {
+        GlassCard(tint: JellyPalette.sky.opacity(0.12)) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "waveform")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(JellyPalette.pink)
+                        .foregroundColor(JellyPalette.sky)
                     Text(loc.t("shortcuts_title"))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
@@ -285,12 +285,12 @@ struct SettingsView: View {
     // MARK: - About
 
     private var aboutCard: some View {
-        GlassCard(tint: JellyPalette.pink.opacity(0.12)) {
+        GlassCard(tint: JellyPalette.sky.opacity(0.12)) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle.fill")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(JellyPalette.pink)
+                        .foregroundColor(JellyPalette.sky)
                     Text(loc.t("settings_about_section"))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.white)

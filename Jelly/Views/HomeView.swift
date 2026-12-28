@@ -48,7 +48,7 @@ struct HomeView: View {
                 Circle()
                     .fill(JellyPalette.buttonGradient)
                     .frame(width: 58, height: 58)
-                    .shadow(color: JellyPalette.pink.opacity(0.55), radius: 16, x: 0, y: 8)
+                    .shadow(color: JellyPalette.sky.opacity(0.55), radius: 16, x: 0, y: 8)
                 Image(systemName: "drop.fill")
                     .font(.system(size: 26, weight: .bold))
                     .foregroundColor(.white)
@@ -63,7 +63,7 @@ struct HomeView: View {
         switch engine.phase {
         case .active: return Color(red: 0.30, green: 0.95, blue: 0.62)
         case .working: return Color(red: 1.00, green: 0.86, blue: 0.35)
-        case .failed: return Color(red: 1.00, green: 0.45, blue: 0.58)
+        case .failed: return Color(red: 1.00, green: 0.58, blue: 0.28)
         case .idle: return Color.white.opacity(0.8)
         }
     }
@@ -135,12 +135,12 @@ struct HomeView: View {
                         InfoRow(
                             label: loc.t("engine_library_access"),
                             value: loc.t(engine.libraryOK ? "engine_granted" : "engine_denied"),
-                            valueColor: engine.libraryOK ? engineColor : Color(red: 1.0, green: 0.45, blue: 0.58)
+                            valueColor: engine.libraryOK ? engineColor : Color(red: 1.0, green: 0.58, blue: 0.28)
                         )
                         InfoRow(
                             label: loc.t("engine_containers_access"),
                             value: loc.t(engine.containersOK ? "engine_granted" : "engine_denied"),
-                            valueColor: engine.containersOK ? engineColor : Color(red: 1.0, green: 0.45, blue: 0.58)
+                            valueColor: engine.containersOK ? engineColor : Color(red: 1.0, green: 0.58, blue: 0.28)
                         )
                     }
                 }
@@ -148,7 +148,7 @@ struct HomeView: View {
                 if let failureMessage {
                     Text(failureMessage)
                         .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundColor(Color(red: 1.0, green: 0.72, blue: 0.78))
+                        .foregroundColor(Color(red: 1.0, green: 0.80, blue: 0.60))
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -181,7 +181,7 @@ struct HomeView: View {
                 .buttonStyle(JellyPrimaryButtonStyle(
                     colors: engine.isActive
                         ? [JellyPalette.cyan, JellyPalette.violet]
-                        : [JellyPalette.pink, JellyPalette.violet, JellyPalette.cyan]
+                        : [JellyPalette.sky, JellyPalette.violet, JellyPalette.cyan]
                 ))
                 .disabled(engine.isWorking)
 
@@ -247,7 +247,7 @@ struct HomeView: View {
         VStack(spacing: 12) {
             highlightRow(
                 icon: "sparkles.rectangle.stack.fill",
-                tint: JellyPalette.pink,
+                tint: JellyPalette.sky,
                 title: loc.t("home_tendies_title"),
                 subtitle: loc.t("home_tendies_sub")
             )

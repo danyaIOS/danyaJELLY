@@ -10,18 +10,18 @@ import SwiftUI
 import UIKit
 
 enum JellyPalette {
-    static let pink = Color(red: 1.00, green: 0.23, blue: 0.72)
+    static let sky = Color(red: 0.25, green: 0.62, blue: 1.00)
     static let cyan = Color(red: 0.16, green: 0.86, blue: 1.00)
     static let violet = Color(red: 0.55, green: 0.36, blue: 1.00)
     static let deep = Color(red: 0.05, green: 0.03, blue: 0.20)
 
     static let gradient = LinearGradient(
-        colors: [pink, violet, cyan],
+        colors: [cyan, sky, violet],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
     static let buttonGradient = LinearGradient(
-        colors: [pink, violet, cyan],
+        colors: [sky, violet, cyan],
         startPoint: .leading,
         endPoint: .trailing
     )
@@ -35,15 +35,15 @@ struct JellyBackground: View {
             ZStack {
                 LinearGradient(
                     colors: [
-                        Color(red: 0.09, green: 0.04, blue: 0.28),
-                        Color(red: 0.20, green: 0.05, blue: 0.42),
-                        Color(red: 0.03, green: 0.03, blue: 0.18)
+                        Color(red: 0.05, green: 0.06, blue: 0.30),
+                        Color(red: 0.08, green: 0.10, blue: 0.44),
+                        Color(red: 0.02, green: 0.03, blue: 0.16)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 Circle()
-                    .fill(JellyPalette.pink.opacity(0.55))
+                    .fill(JellyPalette.sky.opacity(0.55))
                     .frame(width: geo.size.width * 0.95, height: geo.size.width * 0.95)
                     .blur(radius: 80)
                     .offset(
@@ -135,7 +135,7 @@ struct GlassCard<Content: View>: View {
 }
 
 struct JellyPrimaryButtonStyle: ButtonStyle {
-    var colors: [Color] = [JellyPalette.pink, JellyPalette.violet, JellyPalette.cyan]
+    var colors: [Color] = [JellyPalette.sky, JellyPalette.violet, JellyPalette.cyan]
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -211,7 +211,7 @@ struct GradientTitle: View {
             .font(.system(size: 36, weight: .black, design: .rounded))
             .foregroundStyle(
                 LinearGradient(
-                    colors: [JellyPalette.pink, Color.white, JellyPalette.cyan],
+                    colors: [JellyPalette.cyan, Color.white, JellyPalette.violet],
                     startPoint: .leading,
                     endPoint: .trailing
                 )

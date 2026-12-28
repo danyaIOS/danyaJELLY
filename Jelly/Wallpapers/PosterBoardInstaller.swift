@@ -65,8 +65,9 @@ enum PosterBoardInstaller {
             throw PosterInstallError.archive("The .tendies archive could not be unpacked")
         }
         TendiesInspector.purgeJunk(in: temp)
+        let scanRoot = TendiesInspector.expandNestedIfNeeded(temp)
 
-        let groups = TendiesInspector.findDescriptors(in: temp)
+        let groups = TendiesInspector.findDescriptors(in: scanRoot)
         let descriptorTotal = groups.reduce(0) { $0 + $1.folders.count }
         guard descriptorTotal > 0 else { throw PosterInstallError.noDescriptors }
 

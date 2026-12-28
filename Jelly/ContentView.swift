@@ -84,7 +84,7 @@ struct ContentView: View {
                         Group {
                             if tab == item {
                                 Capsule().fill(JellyPalette.buttonGradient)
-                                    .shadow(color: JellyPalette.pink.opacity(0.45), radius: 10, x: 0, y: 4)
+                                    .shadow(color: JellyPalette.sky.opacity(0.45), radius: 10, x: 0, y: 4)
                             }
                         }
                     )

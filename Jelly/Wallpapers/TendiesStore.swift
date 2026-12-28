@@ -421,7 +421,8 @@ final class TendiesStore: ObservableObject {
     let vaultRoot: URL
     private let fm = FileManager.default
     private var indexURL: URL { vaultRoot.appendingPathComponent("index.json") }
-    private var previewCache: [String: UIImage] = [:]
+    @Published private var previews: [String: UIImage] = [:]
+    private var previewLoading: Set<String> = []
 
     init() {
         let base = (try? fm.url(
@@ -458,15 +459,47 @@ final class TendiesStore: ObservableObject {
         vaultRoot.appendingPathComponent(pack.id, isDirectory: true).appendingPathComponent(pack.fileName)
     }
 
+    /// Returns the cached grid thumbnail right away when it is ready, or starts
+    /// loading and downscaling it in the background so scrolling never blocks
+    /// the main thread on JPEG decoding.
     func previewImage(for pack: WallpaperPack) -> UIImage? {
-        if let cached = previewCache[pack.id] { return cached }
-        guard let previewFile = pack.previewFile else { return nil }
+        if let cached = previews[pack.id] { return cached }
+        schedulePreviewLoad(for: pack)
+        return nil
+    }
+
+    private func schedulePreviewLoad(for pack: WallpaperPack) {
+        guard let previewFile = pack.previewFile,
+              !previewLoading.contains(pack.id) else { return }
+        previewLoading.insert(pack.id)
+        let id = pack.id
         let url = vaultRoot
-            .appendingPathComponent(pack.id, isDirectory: true)
+            .appendingPathComponent(id, isDirectory: true)
             .appendingPathComponent(previewFile)
-        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
-        previewCache[pack.id] = image
-        return image
+        Task {
+            let image = await Task.detached(priority: .utility) {
+                TendiesStore.downscaledPreview(at: url)
+            }.value
+            previewLoading.remove(id)
+            guard let image, packs.contains(where: { $0.id == id }) else { return }
+            previews[id] = image
+        }
+    }
+
+    private nonisolated static func downscaledPreview(at url: URL, maxPixel: CGFloat = 420) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+            return UIImage(contentsOfFile: url.path)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return UIImage(contentsOfFile: url.path)
+        }
+        return UIImage(cgImage: cgImage)
     }
 
     func importPacks(from urls: [URL]) {
@@ -505,7 +538,7 @@ final class TendiesStore: ObservableObject {
             if fm.fileExists(atPath: directory.path) {
                 try fm.removeItem(at: directory)
             }
-            previewCache.removeValue(forKey: pack.id)
+            previews.removeValue(forKey: pack.id)
             packs.removeAll { $0.id == pack.id }
             saveIndex()
         } catch {

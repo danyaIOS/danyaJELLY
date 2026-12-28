@@ -121,7 +121,9 @@ struct JellyBackground: View {
         }
         .ignoresSafeArea()
         .onAppear {
-            guard animated, !UIAccessibility.isReduceMotionEnabled else { return }
+            guard animated,
+                  !UIAccessibility.isReduceMotionEnabled,
+                  !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
             withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
                 animate = true
             }

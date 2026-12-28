@@ -13,7 +13,6 @@ struct WallpapersView: View {
     @EnvironmentObject private var store: TendiesStore
     @State private var showImporter = false
     @State private var pendingDelete: WallpaperPack?
-    @State private var previewPack: WallpaperPack?
 
     private let gridColumns = [
         GridItem(.flexible(), spacing: 12),
@@ -80,20 +79,6 @@ struct WallpapersView: View {
             }
         } message: {
             Text(loc.t("wallpaper_delete_message"))
-        }
-        .fullScreenCover(item: $previewPack) { pack in
-            WallpaperPreviewScreen(
-                pack: pack,
-                image: store.previewImage(for: pack),
-                isInstalling: store.installingPackID == pack.id,
-                onInstall: {
-                    store.install(pack, engine: engine)
-                    previewPack = nil
-                },
-                onClose: { previewPack = nil }
-            )
-            .environmentObject(loc)
-            .modifier(ClearCoverBackground())
         }
     }
 
@@ -168,65 +153,112 @@ struct WallpapersView: View {
     // MARK: - Library tile
 
     private func wallpaperTile(_ pack: WallpaperPack) -> some View {
-        ZStack {
-            Color.clear
-            if let image = store.previewImage(for: pack) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
+        VStack(spacing: 8) {
+            tileArtwork(pack)
+            installButton(pack)
+        }
+    }
+
+    /// Strict 9:16 artwork: the tile is always exactly 9:16 no matter the image
+    /// size, and the picture is cropped (never stretched) to fill it.
+    private func tileArtwork(_ pack: WallpaperPack) -> some View {
+        Color.clear
+            .aspectRatio(9.0 / 16.0, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    ZStack {
+                        if let image = store.previewImage(for: pack) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            LinearGradient(
+                                colors: [JellyPalette.darkGray, JellyPalette.black],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            Image(systemName: "photo.fill")
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundColor(.white.opacity(0.3))
+                        }
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                }
+            }
+            .overlay(alignment: .bottom) {
                 LinearGradient(
-                    colors: [JellyPalette.darkGray, JellyPalette.black],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    colors: [Color.clear, Color.black.opacity(0.85)],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
-                Image(systemName: "photo.fill")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundColor(.white.opacity(0.3))
+                .frame(height: 70)
             }
-        }
-        .aspectRatio(9.0 / 16.0, contentMode: .fit)
-        .overlay(alignment: .bottom) {
-            LinearGradient(
-                colors: [Color.clear, Color.black.opacity(0.85)],
-                startPoint: .top,
-                endPoint: .bottom
+            .overlay(alignment: .bottomLeading) {
+                Text(pack.name)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(10)
+            }
+            .overlay(alignment: .topTrailing) {
+                if pack.isInstalled {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundColor(.black)
+                        .frame(width: 22, height: 22)
+                        .background(JellyPalette.buttonGradient, in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.4), lineWidth: 1))
+                        .padding(8)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
             )
-            .frame(height: 78)
-        }
-        .overlay(alignment: .bottomLeading) {
-            Text(pack.name)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .padding(10)
-        }
-        .overlay(alignment: .topTrailing) {
-            if pack.isInstalled {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundColor(.black)
-                    .frame(width: 22, height: 22)
-                    .background(JellyPalette.buttonGradient, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.4), lineWidth: 1))
-                    .padding(8)
+            .shadow(color: Color.black.opacity(0.4), radius: 10, x: 0, y: 6)
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onLongPressGesture(minimumDuration: 0.45) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                pendingDelete = pack
             }
+    }
+
+    private func installButton(_ pack: WallpaperPack) -> some View {
+        Button {
+            store.install(pack, engine: engine)
+        } label: {
+            HStack(spacing: 6) {
+                if store.installingPackID == pack.id {
+                    ProgressView().tint(.black)
+                    Text(loc.t("wallpaper_applying"))
+                } else {
+                    Image(systemName: "square.and.arrow.down.fill")
+                    Text(loc.t("wallpaper_apply"))
+                }
+            }
+            .font(.system(size: 12.5, weight: .bold, design: .rounded))
+            .foregroundColor(.black)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background(
+                LinearGradient(
+                    colors: pack.isInstalled
+                        ? [JellyPalette.lightGray, JellyPalette.brightGray]
+                        : [JellyPalette.white, JellyPalette.lightGray],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                in: Capsule()
+            )
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.4), radius: 10, x: 0, y: 6)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture {
-            previewPack = pack
-        }
-        .onLongPressGesture(minimumDuration: 0.45) {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            pendingDelete = pack
-        }
+        .buttonStyle(.plain)
+        .disabled(store.installingPackID != nil)
     }
 
     private var noteFooter: some View {
@@ -236,17 +268,5 @@ struct WallpapersView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.top, 4)
-    }
-}
-
-/// Lets the preview cover's dimmed background show the screen behind it.
-private struct ClearCoverBackground: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 16.4, *) {
-            content.presentationBackground(.clear)
-        } else {
-            content
-        }
     }
 }

@@ -3,7 +3,7 @@
 //  Jelly
 //
 //  First-launch screen: open the @jellyios Telegram channel, then the app
-//  unlocks on its own after 3 seconds.
+//  unlocks on its own after 1.5 seconds.
 //
 
 import SwiftUI

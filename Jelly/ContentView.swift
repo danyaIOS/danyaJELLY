@@ -75,7 +75,6 @@ struct ContentView: View {
         .sheet(item: $store.installGuide) { guide in
             InstallGuideSheet(guide: guide)
                 .environmentObject(loc)
-                .jellySheetDetents()
         }
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView(onClose: { showSettings = false })

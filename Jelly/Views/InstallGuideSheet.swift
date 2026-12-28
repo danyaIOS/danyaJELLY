@@ -2,8 +2,9 @@
 //  InstallGuideSheet.swift
 //  Jelly
 //
-//  Compact step-by-step guide. The "installed" header and details appear only
-//  right after an install; from Settings it shows the plain instruction.
+//  Compact step-by-step guide. Sized so all four steps fit without scrolling;
+//  the "installed" header and details appear only right after an install;
+//  from Settings it shows the plain instruction.
 //
 
 import SwiftUI
@@ -21,10 +22,10 @@ struct InstallGuideSheet: View {
             JellyBackground(animated: false)
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 9) {
                         header
-                        GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 14) {
-                            VStack(alignment: .leading, spacing: 12) {
+                        GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 step(
                                     number: 1,
                                     title: loc.t("wallpaper_guide_step1_title"),
@@ -49,63 +50,43 @@ struct InstallGuideSheet: View {
                         }
 
                         if guide.justInstalled && guide.descriptorCount > 0 {
-                            Text(loc.f("wallpaper_guide_details", providerName, guide.descriptorCount))
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundColor(JellyPalette.gray)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(loc.f("wallpaper_guide_details", providerName, guide.descriptorCount))
+                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                    .foregroundColor(JellyPalette.gray)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                            Button {
-                                UIPasteboard.general.string = detailText
-                                copied = true
-                            } label: {
-                                HStack(spacing: 7) {
-                                    Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc.fill")
-                                    Text(loc.t(copied ? "wallpaper_guide_copied" : "wallpaper_guide_copy"))
+                                Button {
+                                    UIPasteboard.general.string = detailText
+                                    copied = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc.fill")
+                                            .font(.system(size: 11.5, weight: .bold))
+                                        Text(loc.t(copied ? "wallpaper_guide_copied" : "wallpaper_guide_copy"))
+                                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                                    }
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 32)
+                                    .background(JellyPalette.darkGray.opacity(0.78), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
                                 }
-                                .frame(maxWidth: .infinity)
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(JellySecondaryButtonStyle())
                         }
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 10)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
                 }
 
-                VStack(spacing: 8) {
-                    Button {
-                        openedPosterBoard = true
-                        PosterBoardRefresh.openPosterBoard()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "square.stack.3d.up.fill")
-                            Text(loc.t("wallpaper_open_posterboard"))
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(JellySecondaryButtonStyle())
-
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text(loc.t("wallpaper_guide_done"))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(JellyPrimaryButtonStyle())
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
-                .background(
-                    LinearGradient(
-                        colors: [Color.clear, JellyPalette.black.opacity(0.55)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .ignoresSafeArea(edges: .bottom)
-                )
+                footer
             }
         }
+        .jellySheetSmallDetent(height: guide.justInstalled ? 580 : 500)
         .onDisappear {
             // Right after an install the guide hands over to PosterBoard: opening
             // it reloads the descriptor store, so the wallpaper shows up without a reboot.
@@ -117,52 +98,100 @@ struct InstallGuideSheet: View {
         .preferredColorScheme(.dark)
     }
 
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Button {
+                openedPosterBoard = true
+                PosterBoardRefresh.openPosterBoard()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.stack.3d.up.fill")
+                        .font(.system(size: 13, weight: .bold))
+                    Text(loc.t("wallpaper_open_posterboard"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(JellyPalette.darkGray.opacity(0.9), in: Capsule())
+                .overlay(Capsule().strokeBorder(JellyPalette.gray.opacity(0.55), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                dismiss()
+            } label: {
+                Text(loc.t("wallpaper_guide_done"))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(.black)
+                    .frame(width: 122, height: 44)
+                    .background(JellyPalette.buttonGradient, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .background(
+            LinearGradient(
+                colors: [Color.clear, JellyPalette.black.opacity(0.55)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
     @ViewBuilder
     private var header: some View {
         if guide.justInstalled {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 ZStack {
                     Circle()
                         .fill(JellyPalette.buttonGradient)
-                        .frame(width: 42, height: 42)
-                        .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 5)
+                        .frame(width: 38, height: 38)
+                        .shadow(color: Color.black.opacity(0.5), radius: 8, x: 0, y: 4)
                     Image(systemName: "checkmark")
-                        .font(.system(size: 18, weight: .heavy))
+                        .font(.system(size: 16, weight: .heavy))
                         .foregroundColor(.black)
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text(loc.t("wallpaper_guide_title"))
-                        .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
                         .foregroundColor(.white)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(loc.f("wallpaper_guide_subtitle", guide.name))
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundColor(JellyPalette.brightGray)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.top, 6)
+            .padding(.top, 2)
         } else {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 ZStack {
                     Circle()
                         .fill(JellyPalette.buttonGradient)
-                        .frame(width: 42, height: 42)
+                        .frame(width: 38, height: 38)
                     Image(systemName: "book.fill")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.black)
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text(loc.t("settings_guide_title"))
-                        .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
                         .foregroundColor(.white)
                     Text(loc.t("settings_guide_subtitle"))
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundColor(JellyPalette.brightGray)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.top, 6)
+            .padding(.top, 2)
         }
     }
 
@@ -178,19 +207,19 @@ struct InstallGuideSheet: View {
     }
 
     private func step(number: Int, title: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 9) {
             Text("\(number)")
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .font(.system(size: 10.5, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
-                .frame(width: 22, height: 22)
+                .frame(width: 20, height: 20)
                 .background(JellyPalette.gray.opacity(0.8), in: Circle())
                 .overlay(Circle().strokeBorder(JellyPalette.brightGray.opacity(0.4), lineWidth: 1))
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                 Text(text)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundColor(JellyPalette.lightGray)
                     .fixedSize(horizontal: false, vertical: true)
             }

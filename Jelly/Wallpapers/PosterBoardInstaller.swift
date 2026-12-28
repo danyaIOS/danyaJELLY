@@ -113,7 +113,74 @@ enum PosterBoardInstaller {
                 usedExt = targetExt
             }
         }
+        refreshGallery(engine: engine, container: container, version: version)
         return PosterInstallReport(ids: writtenIDs, ext: usedExt, written: writtenIDs.count)
+    }
+
+    // MARK: - Gallery refresh (iOS 26.4+ / iOS 27)
+
+    /// PosterBoard caches the gallery list in `GalleryCache` and only rescans the
+    /// descriptors when that cache is gone or its persistence keys are reset —
+    /// without this, the first installed pack stays in the gallery and later
+    /// ones never appear until a reboot. Same approach as Samae (GPL-3.0).
+    private static func refreshGallery(engine: Hotd0gCore, container: URL, version: String) {
+        let storeRoot = container
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Application Support", isDirectory: true)
+            .appendingPathComponent("PRBPosterExtensionDataStore", isDirectory: true)
+            .appendingPathComponent(version, isDirectory: true)
+        let galleryCache = storeRoot.appendingPathComponent("GalleryCache", isDirectory: true)
+        _ = try? engine.ensureAccess(to: galleryCache.path, writable: true)
+        if let items = try? engine.listDirectory(galleryCache.path) {
+            for item in items {
+                try? engine.removeItem(galleryCache.appendingPathComponent(item).path)
+            }
+        }
+        updatePosterBoardDefaults(engine: engine, container: container)
+    }
+
+    /// Writes PosterBoard's unprotected user defaults: drops stale gallery state
+    /// and, on iOS 26.4+, persists the modern CollectionsPoster provider and the
+    /// completed provider migrations so new descriptors are picked up.
+    private static func updatePosterBoardDefaults(engine: Hotd0gCore, container: URL) {
+        let prefsFile = container
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Preferences", isDirectory: true)
+            .appendingPathComponent("com.apple.PosterBoard.unprotectedUserDefaults.plist")
+        var dict: [String: Any] = [:]
+        if let data = try? engine.readFile(prefsFile.path),
+           let parsed = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] {
+            dict = parsed
+        }
+        dict["PBF_LOCALE_DID_CHANGE"] = false
+        dict["PBF_RESET_FILE_PROTECTIONS"] = true
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        if os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4) {
+            var persisted = (dict["PersistedPosterContainerBundleIdentifiers"] as? [String]) ?? []
+            if !persisted.contains(collectionsModern) {
+                persisted.append(collectionsModern)
+            }
+            dict["PersistedPosterContainerBundleIdentifiers"] = persisted
+            let requiredMigrations = [
+                "com.apple.Posters.UnityPosterApp.ExtragalacticPoster",
+                "com.apple.Posters.WeatherPosterApp.WeatherPoster",
+                "com.apple.Posters.UnityPosterApp.Unity2025Poster",
+                "com.apple.Posters.UnityPosterApp.UnityPosterExtension",
+                "com.apple.Posters.UnityPosterApp.RhizomePoster",
+                "com.apple.Posters.KaleidoscopePosterApp.KaleidoscopePoster"
+            ]
+            var migrations = (dict["CompletedPosterBundleIdentifierMigrations"] as? [String]) ?? []
+            for migration in requiredMigrations where !migrations.contains(migration) {
+                migrations.append(migration)
+            }
+            dict["CompletedPosterBundleIdentifierMigrations"] = migrations
+        }
+        guard let output = try? PropertyListSerialization.data(
+            fromPropertyList: dict,
+            format: .binary,
+            options: 0
+        ) else { return }
+        try? engine.writeFile(prefsFile.path, data: output)
     }
 
     // MARK: - Container discovery
@@ -142,10 +209,21 @@ enum PosterBoardInstaller {
             .appendingPathComponent("Application Support", isDirectory: true)
             .appendingPathComponent("PRBPosterExtensionDataStore", isDirectory: true)
         _ = try? engine.ensureAccess(to: base.path, writable: false)
-        if let names = try? FileManager.default.contentsOfDirectory(atPath: base.path) {
-            let numeric = names.compactMap { Int($0) }.sorted()
-            if let highest = numeric.last { return String(highest) }
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: base.path) else {
+            return "61"
         }
+        let numeric = names.compactMap { Int($0) }.sorted(by: >)
+        for value in numeric {
+            let extensions = base
+                .appendingPathComponent(String(value), isDirectory: true)
+                .appendingPathComponent("Extensions", isDirectory: true)
+            _ = try? engine.ensureAccess(to: extensions.path, writable: false)
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: extensions.path, isDirectory: &isDir), isDir.boolValue {
+                return String(value)
+            }
+        }
+        if let highest = numeric.first { return String(highest) }
         return "61"
     }
 

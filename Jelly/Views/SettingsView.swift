@@ -44,7 +44,6 @@ struct SettingsView: View {
         .sheet(item: $guideSheet) { guide in
             InstallGuideSheet(guide: guide)
                 .environmentObject(loc)
-                .jellySheetDetents()
         }
         .preferredColorScheme(.dark)
     }

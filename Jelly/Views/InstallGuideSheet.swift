@@ -3,8 +3,8 @@
 //  Jelly
 //
 //  Compact step-by-step guide: larger text in a smaller sheet, sized so all
-//  steps fit without scrolling. The "installed" header and details appear only
-//  right after an install; from Settings it shows the plain instruction.
+//  steps fit without scrolling. The "installed" header appears only right after
+//  an install; from Settings it shows the plain instruction.
 //
 
 import SwiftUI
@@ -12,9 +12,10 @@ import UIKit
 
 struct InstallGuideSheet: View {
     @EnvironmentObject private var loc: Localizer
+    @EnvironmentObject private var respring: RespringController
     let guide: InstallGuide
     @Environment(\.dismiss) private var dismiss
-    @State private var openedPosterBoard = false
+    @State private var refreshedInGuide = false
 
     var body: some View {
         ZStack {
@@ -56,13 +57,14 @@ struct InstallGuideSheet: View {
                 footer
             }
         }
-        .jellySheetSmallDetent(height: guide.justInstalled ? 475 : 450)
+        .jellySheetSmallDetent(height: guide.justInstalled ? 480 : 460)
         .onDisappear {
-            // Right after an install the guide hands over to PosterBoard: opening
-            // it reloads the descriptor store, so the wallpaper shows up without a reboot.
-            guard guide.justInstalled, !openedPosterBoard else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                PosterBoardRefresh.openPosterBoard()
+            // Right after an install the guide hands over to the quick refresh:
+            // a respring makes PosterBoard re-read the store, so the wallpaper
+            // shows up without a full reboot.
+            guard guide.justInstalled, !refreshedInGuide else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                respring.trigger()
             }
         }
         .preferredColorScheme(.dark)
@@ -71,13 +73,16 @@ struct InstallGuideSheet: View {
     private var footer: some View {
         HStack(spacing: 10) {
             Button {
-                openedPosterBoard = true
-                PosterBoardRefresh.openPosterBoard()
+                refreshedInGuide = true
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    respring.trigger()
+                }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "square.stack.3d.up.fill")
+                    Image(systemName: "arrow.triangle.2.circlepath")
                         .font(.system(size: 13, weight: .bold))
-                    Text(loc.t("wallpaper_open_posterboard"))
+                    Text(loc.t("respring_confirm"))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }

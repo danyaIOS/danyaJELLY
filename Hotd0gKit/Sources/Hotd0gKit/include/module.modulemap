@@ -1,5 +1,4 @@
 module Hotd0gKit {
     header "Hotd0gShim.h"
-    header "PosterBoardReload.h"
     export *
 }

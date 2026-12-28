@@ -16,6 +16,7 @@ struct InstallGuideSheet: View {
     let guide: InstallGuide
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    @State private var refreshedInGuide = false
 
     var body: some View {
         ZStack {
@@ -87,13 +88,26 @@ struct InstallGuideSheet: View {
             }
         }
         .jellySheetSmallDetent(height: guide.justInstalled ? 580 : 500)
+        .onDisappear {
+            // Right after an install the guide hands over to the quick refresh:
+            // a respring makes PosterBoard re-read the store, so the wallpaper
+            // shows up without a full reboot.
+            guard guide.justInstalled, !refreshedInGuide else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                respring.trigger()
+            }
+        }
         .preferredColorScheme(.dark)
     }
 
     private var footer: some View {
         HStack(spacing: 10) {
             Button {
-                respring.trigger()
+                refreshedInGuide = true
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    respring.trigger()
+                }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.triangle.2.circlepath")

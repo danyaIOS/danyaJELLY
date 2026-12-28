@@ -535,9 +535,6 @@ final class TendiesStore: ObservableObject {
                     packs[index].installedAt = Date()
                     saveIndex()
                 }
-                // Make the gallery re-read its descriptor store on the next
-                // open, so the pack shows up without a respring.
-                PosterBoardRefresh.unloadPosterBoard()
                 installGuide = InstallGuide(
                     name: pack.name,
                     descriptorCount: report.written,

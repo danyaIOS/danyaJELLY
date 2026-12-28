@@ -1,0 +1,244 @@
+//
+//  Localization.swift
+//  Jelly
+//
+//  In-app Russian / English localization with instant switching.
+//
+
+import Foundation
+import SwiftUI
+
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case ru
+    case en
+
+    var id: String { rawValue }
+    var nativeName: String { self == .ru ? "Русский" : "English" }
+}
+
+final class Localizer: ObservableObject {
+    static let shared = Localizer()
+    private static let storageKey = "jelly.language"
+
+    @Published var language: AppLanguage {
+        didSet { UserDefaults.standard.set(language.rawValue, forKey: Self.storageKey) }
+    }
+
+    private init() {
+        if let saved = UserDefaults.standard.string(forKey: Self.storageKey),
+           let lang = AppLanguage(rawValue: saved) {
+            language = lang
+        } else {
+            let preferred = Locale.preferredLanguages.first ?? "en"
+            language = preferred.lowercased().hasPrefix("ru") ? .ru : .en
+        }
+    }
+
+    func t(_ key: String) -> String {
+        let table = language == .ru ? Self.ru : Self.en
+        if let value = table[key] { return value }
+        return Self.en[key] ?? key
+    }
+
+    func f(_ key: String, _ args: CVarArg...) -> String {
+        String(format: t(key), arguments: args)
+    }
+
+    // MARK: - Strings
+
+    private static let ru: [String: String] = [
+        "app_tagline": "Кастомизация iPhone с характером",
+        "tab_home": "Главная",
+        "tab_wallpapers": "Обои",
+        "tab_settings": "Настройки",
+
+        "home_hello": "Твой iPhone — твои правила",
+        "home_subtitle": "Jelly меняет обои, строку состояния, разрешение, иконки и код-пароль — без файла сопряжения.",
+        "engine_card_title": "Движок hotd0g",
+        "engine_card_note": "Доступ к системным файлам без джейлбрейка и без файла сопряжения. Поддерживается iOS 15.0 – 27.3.",
+        "engine_status_active": "Активен",
+        "engine_status_idle": "Не активирован",
+        "engine_status_working": "Подключение…",
+        "engine_status_failed": "Ошибка",
+        "engine_activate": "Активировать движок",
+        "engine_retry": "Проверить снова",
+        "engine_simulator": "В симуляторе движок hotd0g недоступен — откройте Jelly на iPhone.",
+        "engine_unsupported": "Эта версия iOS вне диапазона hotd0g (15.0 – 27.3).",
+        "engine_library_access": "Доступ к Library",
+        "engine_containers_access": "Доступ к контейнерам",
+        "engine_granted": "Есть",
+        "engine_denied": "Нет",
+        "engine_identity_build": "Сборка iOS",
+        "engine_identity_uid": "UID",
+        "engine_log_title": "Журнал движка",
+        "engine_error_prefix": "Ошибка движка",
+        "engine_error_no_carrier": "Не найден носитель iCloud Drive. Войдите в iCloud, откройте приложение «Файлы» и повторите попытку.",
+        "engine_error_siri": "Служба «Быстрых команд» не отвечает. Включите Siri и поиск в настройках и перезагрузите устройство.",
+        "engine_need_activation": "Сначала активируйте движок на вкладке «Главная».",
+
+        "home_quick_wallpapers_title": "Анимированные обои",
+        "home_quick_wallpapers_sub": "Импортируйте .tendies — паки сохраняются в Jelly и остаются там.",
+        "home_quick_wallpapers_action": "Открыть обои",
+        "home_tendies_title": "Форматы .tendies",
+        "home_tendies_sub": "Анимированные паки PosterBoard с парсингом, превью и установкой в один тап.",
+        "home_lang_title": "Русский и English",
+        "home_lang_sub": "Язык переключается мгновенно внутри приложения.",
+
+        "device": "Устройство",
+        "ios_version": "Версия iOS",
+        "status_ready": "Готово",
+
+        "wallpapers_title": "Обои",
+        "wallpapers_subtitle": "Твои .tendies-паки для анимированных обоев",
+        "wallpapers_import": "Импортировать .tendies",
+        "wallpapers_importing": "Импорт…",
+        "wallpapers_empty_title": "Пока нет обоев",
+        "wallpapers_empty_sub": "Нажмите «Импортировать .tendies». Файл скопируется в хранилище Jelly и останется здесь после перезапуска.",
+        "wallpapers_count": "Паков в хранилище: %d",
+        "wallpaper_saved_badge": "В хранилище",
+        "wallpaper_installed_badge": "Установлено",
+        "wallpaper_apply": "Установить",
+        "wallpaper_applying": "Установка…",
+        "wallpaper_delete": "Удалить",
+        "wallpaper_delete_title": "Удалить пак?",
+        "wallpaper_delete_message": "Файл будет удалён из хранилища Jelly. Уже установленные обои останутся на устройстве.",
+        "wallpaper_import_success": "Пак сохранён в хранилище Jelly",
+        "wallpaper_import_failed": "Не удалось импортировать пак",
+        "wallpaper_apply_success": "Обои установлены",
+        "wallpaper_apply_success_detail": "Откройте выбор обоев iOS — новый пак появится в галерее. Если его не видно, заблокируйте и разблокируйте экран.",
+        "wallpaper_apply_failed": "Не удалось установить обои",
+        "wallpaper_engine_needed": "Чтобы установить обои, активируйте движок hotd0g на вкладке «Главная».",
+        "wallpaper_invalid_archive": "Файл не является корректным .tendies-архивом",
+        "wallpaper_no_descriptors": "В архиве не найдены описания обоев",
+        "wallpaper_descriptors_count": "Описаний: %d",
+        "wallpaper_installed_at": "Установлено %@",
+        "wallpaper_delete_error": "Не удалось удалить пак",
+        "wallpaper_install_note": "Установка пишет пак в PosterBoard через движок hotd0g. Оригинальный файл .tendies хранится в приложении.",
+
+        "common_cancel": "Отмена",
+        "common_delete": "Удалить",
+        "common_close": "Закрыть",
+        "common_ok": "ОК",
+        "common_error": "Ошибка",
+        "common_done": "Готово",
+
+        "settings_title": "Настройки",
+        "settings_language_title": "Язык приложения",
+        "settings_language_note": "Язык меняется сразу, без перезапуска приложения.",
+        "settings_engine_section": "Движок",
+        "settings_diagnostics": "Диагностика движка",
+        "settings_about_section": "О приложении",
+        "settings_version": "Версия",
+        "settings_credits_title": "Благодарности и лицензии",
+        "settings_credits_hotd0g": "hotd0g — песочница-эксплойт без файла сопряжения. Автор Simon Münch (lostfnm), лицензия GPL-3.0.",
+        "settings_credits_zip": "ZIPFoundation — работа с ZIP-архивами, лицензия MIT.",
+        "settings_credits_app": "Jelly распространяется под лицензией GPL-3.0. Исходный код доступен на GitHub.",
+        "settings_about_text": "Jelly — яркий набор кастомизации iPhone с собственным движком hotd0g, поддержкой анимированных обоев .tendies и русским/английским интерфейсом.",
+        "settings_source_link": "Исходный код на GitHub",
+        "settings_engine_state": "Состояние движка",
+        "settings_engine_device": "Модель устройства",
+        "settings_engine_ios": "iOS",
+        "settings_engine_build": "Сборка",
+        "settings_engine_identity": "Идентификатор процесса",
+        "settings_engine_logs": "Последние записи",
+        "settings_logs_empty": "Записей пока нет"
+    ]
+
+    private static let en: [String: String] = [
+        "app_tagline": "iPhone customization with character",
+        "tab_home": "Home",
+        "tab_wallpapers": "Wallpapers",
+        "tab_settings": "Settings",
+
+        "home_hello": "Your iPhone, your rules",
+        "home_subtitle": "Jelly changes wallpapers, status bar, resolution, icons and passcode — with no pairing file.",
+        "engine_card_title": "hotd0g engine",
+        "engine_card_note": "System file access without jailbreak and without a pairing file. Supports iOS 15.0 – 27.3.",
+        "engine_status_active": "Active",
+        "engine_status_idle": "Not activated",
+        "engine_status_working": "Connecting…",
+        "engine_status_failed": "Failed",
+        "engine_activate": "Activate engine",
+        "engine_retry": "Check again",
+        "engine_simulator": "The hotd0g engine is unavailable in the simulator — open Jelly on an iPhone.",
+        "engine_unsupported": "This iOS version is outside the hotd0g range (15.0 – 27.3).",
+        "engine_library_access": "Library access",
+        "engine_containers_access": "Containers access",
+        "engine_granted": "Granted",
+        "engine_denied": "Denied",
+        "engine_identity_build": "iOS build",
+        "engine_identity_uid": "UID",
+        "engine_log_title": "Engine log",
+        "engine_error_prefix": "Engine error",
+        "engine_error_no_carrier": "No iCloud Drive carrier found. Sign in to iCloud, open the Files app and try again.",
+        "engine_error_siri": "The Shortcuts service is not responding. Turn on Siri & Search in Settings and reboot the device.",
+        "engine_need_activation": "Activate the engine on the Home tab first.",
+
+        "home_quick_wallpapers_title": "Animated wallpapers",
+        "home_quick_wallpapers_sub": "Import .tendies — packs are stored inside Jelly and stay there.",
+        "home_quick_wallpapers_action": "Open wallpapers",
+        "home_tendies_title": ".tendies format",
+        "home_tendies_sub": "Animated PosterBoard packs with parsing, previews and one-tap install.",
+        "home_lang_title": "Russian & English",
+        "home_lang_sub": "Switch the language instantly inside the app.",
+
+        "device": "Device",
+        "ios_version": "iOS version",
+        "status_ready": "Ready",
+
+        "wallpapers_title": "Wallpapers",
+        "wallpapers_subtitle": "Your .tendies packs for animated wallpapers",
+        "wallpapers_import": "Import .tendies",
+        "wallpapers_importing": "Importing…",
+        "wallpapers_empty_title": "No wallpapers yet",
+        "wallpapers_empty_sub": "Tap “Import .tendies”. The file is copied into Jelly's storage and stays here after relaunch.",
+        "wallpapers_count": "Packs in storage: %d",
+        "wallpaper_saved_badge": "Saved",
+        "wallpaper_installed_badge": "Installed",
+        "wallpaper_apply": "Install",
+        "wallpaper_applying": "Installing…",
+        "wallpaper_delete": "Delete",
+        "wallpaper_delete_title": "Delete pack?",
+        "wallpaper_delete_message": "The file will be removed from Jelly's storage. Wallpapers already installed on the device stay.",
+        "wallpaper_import_success": "Pack saved to Jelly storage",
+        "wallpaper_import_failed": "Could not import the pack",
+        "wallpaper_apply_success": "Wallpaper installed",
+        "wallpaper_apply_success_detail": "Open the iOS wallpaper picker — the new pack appears in the gallery. If it is not visible, lock and unlock the screen.",
+        "wallpaper_apply_failed": "Could not install the wallpaper",
+        "wallpaper_engine_needed": "Activate the hotd0g engine on the Home tab to install wallpapers.",
+        "wallpaper_invalid_archive": "The file is not a valid .tendies archive",
+        "wallpaper_no_descriptors": "No wallpaper descriptors were found in the archive",
+        "wallpaper_descriptors_count": "Descriptors: %d",
+        "wallpaper_installed_at": "Installed %@",
+        "wallpaper_delete_error": "Could not delete the pack",
+        "wallpaper_install_note": "Install writes the pack into PosterBoard through the hotd0g engine. The original .tendies file stays in the app.",
+
+        "common_cancel": "Cancel",
+        "common_delete": "Delete",
+        "common_close": "Close",
+        "common_ok": "OK",
+        "common_error": "Error",
+        "common_done": "Done",
+
+        "settings_title": "Settings",
+        "settings_language_title": "App language",
+        "settings_language_note": "The language changes instantly, no relaunch needed.",
+        "settings_engine_section": "Engine",
+        "settings_diagnostics": "Engine diagnostics",
+        "settings_about_section": "About",
+        "settings_version": "Version",
+        "settings_credits_title": "Credits & licenses",
+        "settings_credits_hotd0g": "hotd0g — sandbox escape with no pairing file. By Simon Münch (lostfnm), GPL-3.0.",
+        "settings_credits_zip": "ZIPFoundation — ZIP archive handling, MIT license.",
+        "settings_credits_app": "Jelly is released under GPL-3.0. Source code is available on GitHub.",
+        "settings_about_text": "Jelly is a bright iPhone customization toolbox with its own hotd0g engine, .tendies animated wallpaper support and a Russian/English interface.",
+        "settings_source_link": "Source code on GitHub",
+        "settings_engine_state": "Engine state",
+        "settings_engine_device": "Device model",
+        "settings_engine_ios": "iOS",
+        "settings_engine_build": "Build",
+        "settings_engine_identity": "Process identity",
+        "settings_engine_logs": "Recent entries",
+        "settings_logs_empty": "No entries yet"
+    ]
+}

@@ -3,8 +3,8 @@
 //  Jelly
 //
 //  Compact step-by-step guide: larger text in a smaller sheet, sized so all
-//  steps fit without scrolling. The "installed" header and details appear only
-//  right after an install; from Settings it shows the plain instruction.
+//  steps fit without scrolling. The "installed" header appears only right after
+//  an install; from Settings it shows the plain instruction.
 //
 
 import SwiftUI
@@ -14,7 +14,6 @@ struct InstallGuideSheet: View {
     @EnvironmentObject private var loc: Localizer
     let guide: InstallGuide
     @Environment(\.dismiss) private var dismiss
-    @State private var openedPosterBoard = false
 
     var body: some View {
         ZStack {
@@ -57,52 +56,23 @@ struct InstallGuideSheet: View {
             }
         }
         .jellySheetSmallDetent(height: guide.justInstalled ? 475 : 450)
-        .onDisappear {
-            // Right after an install the guide hands over to PosterBoard: opening
-            // it reloads the descriptor store, so the wallpaper shows up without a reboot.
-            guard guide.justInstalled, !openedPosterBoard else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                PosterBoardRefresh.openPosterBoard()
-            }
-        }
         .preferredColorScheme(.dark)
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
-            Button {
-                openedPosterBoard = true
-                PosterBoardRefresh.openPosterBoard()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.stack.3d.up.fill")
-                        .font(.system(size: 13, weight: .bold))
-                    Text(loc.t("wallpaper_open_posterboard"))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .font(.system(size: 14.5, weight: .semibold, design: .rounded))
-                .foregroundColor(.white)
+        Button {
+            dismiss()
+        } label: {
+            Text(loc.t("wallpaper_guide_done"))
+                .font(.system(size: 15.5, weight: .semibold, design: .rounded))
+                .foregroundColor(.black)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
-                .background(JellyPalette.darkGray.opacity(0.9), in: Capsule())
-                .overlay(Capsule().strokeBorder(JellyPalette.gray.opacity(0.55), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                dismiss()
-            } label: {
-                Text(loc.t("wallpaper_guide_done"))
-                    .font(.system(size: 15.5, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                    .frame(width: 122, height: 44)
-                    .background(JellyPalette.buttonGradient, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
-            }
-            .buttonStyle(.plain)
+                .background(JellyPalette.buttonGradient, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
         }
+        .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 10)

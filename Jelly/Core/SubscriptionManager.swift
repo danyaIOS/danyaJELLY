@@ -3,7 +3,7 @@
 //  Jelly
 //
 //  Mandatory subscription step on first launch: the user is sent to the
-//  Telegram channel @jellyios; three seconds after the link is opened the app
+//  Telegram channel @jellyios; 1.5 seconds after the link is opened the app
 //  unlocks automatically and is not asked again.
 //
 
@@ -36,7 +36,7 @@ final class SubscriptionManager: ObservableObject {
 
     func openChannel() {
         openedTelegram = true
-        confirmDeadline = Date().addingTimeInterval(3.0)
+        confirmDeadline = Date().addingTimeInterval(1.5)
         if let url = URL(string: "https://t.me/jellyios") {
             UIApplication.shared.open(url)
         }

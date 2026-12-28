@@ -120,7 +120,7 @@ enum PosterBoardInstaller {
                 }
             }
         }
-        refreshGallery(engine: engine, container: container, version: version)
+        refreshGallery(engine: engine, container: container, version: version, extensionsRoot: extensionsRoot)
         return PosterInstallReport(
             ids: writtenIDs,
             ext: usedProviders.isEmpty ? nil : usedProviders.joined(separator: ", "),
@@ -131,10 +131,10 @@ enum PosterBoardInstaller {
     // MARK: - Gallery refresh (iOS 26.4+ / iOS 27)
 
     /// PosterBoard caches the gallery list in `GalleryCache` and only rescans the
-    /// descriptors when that cache is gone or its persistence keys are reset —
-    /// without this, the first installed pack stays in the gallery and later
-    /// ones never appear until a reboot. Same approach as Samae (GPL-3.0).
-    private static func refreshGallery(engine: Hotd0gCore, container: URL, version: String) {
+    /// descriptors when that cache is gone or its registration is refreshed —
+    /// without this, new packs never show up until a reboot. Same approach as
+    /// Samae (GPL-3.0) and Pawster's "Refresh Registration" (GPL-3.0).
+    private static func refreshGallery(engine: Hotd0gCore, container: URL, version: String, extensionsRoot: URL) {
         let storeRoot = container
             .appendingPathComponent("Library", isDirectory: true)
             .appendingPathComponent("Application Support", isDirectory: true)
@@ -147,13 +147,14 @@ enum PosterBoardInstaller {
                 try? engine.removeItem(galleryCache.appendingPathComponent(item).path)
             }
         }
-        updatePosterBoardDefaults(engine: engine, container: container)
+        updatePosterBoardDefaults(engine: engine, container: container, extensionsRoot: extensionsRoot)
     }
 
-    /// Writes PosterBoard's unprotected user defaults: drops stale gallery state
-    /// and, on iOS 26.4+, persists the modern CollectionsPoster provider and the
-    /// completed provider migrations so new descriptors are picked up.
-    private static func updatePosterBoardDefaults(engine: Hotd0gCore, container: URL) {
+    /// Refreshes PosterBoard's registration: persists every known poster
+    /// provider (both Collections providers and all system extensions present
+    /// on this device), resets file protections and flags the locale as changed
+    /// so PosterBoard rebuilds its catalog on the next launch.
+    private static func updatePosterBoardDefaults(engine: Hotd0gCore, container: URL, extensionsRoot: URL) {
         let prefsDir = container
             .appendingPathComponent("Library", isDirectory: true)
             .appendingPathComponent("Preferences", isDirectory: true)
@@ -167,15 +168,19 @@ enum PosterBoardInstaller {
             else { return }
             dict = parsed
         }
-        dict["PBF_LOCALE_DID_CHANGE"] = false
+        dict["PBF_LOCALE_DID_CHANGE"] = true
         dict["PBF_RESET_FILE_PROTECTIONS"] = true
+        var persisted = Set((dict["PersistedPosterContainerBundleIdentifiers"] as? [String]) ?? [])
+        persisted.insert(collectionsLegacy)
+        persisted.insert(collectionsModern)
+        _ = try? engine.ensureAccess(to: extensionsRoot.path, writable: false)
+        let knownExtensions = (try? FileManager.default.contentsOfDirectory(atPath: extensionsRoot.path)) ?? []
+        for name in knownExtensions where name.hasPrefix("com.apple.") && !name.contains("/") {
+            persisted.insert(name)
+        }
+        dict["PersistedPosterContainerBundleIdentifiers"] = persisted.sorted()
         let os = ProcessInfo.processInfo.operatingSystemVersion
         if os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4) {
-            var persisted = (dict["PersistedPosterContainerBundleIdentifiers"] as? [String]) ?? []
-            if !persisted.contains(collectionsModern) {
-                persisted.append(collectionsModern)
-            }
-            dict["PersistedPosterContainerBundleIdentifiers"] = persisted
             let requiredMigrations = [
                 "com.apple.Posters.UnityPosterApp.ExtragalacticPoster",
                 "com.apple.Posters.WeatherPosterApp.WeatherPoster",

@@ -78,6 +78,10 @@ final class Localizer: ObservableObject {
         "engine_choose_carrier": "Выбрать папку-носитель",
         "engine_carrier_access": "Носитель Files",
         "engine_carrier_pick_failed": "Эта папка не подошла. Выберите папку в «На iPhone» (не iCloud Drive).",
+        "engine_error_signing": "Служба «Быстрых команд» отклонила подключение (ошибка 4097). Переподпишите IPA профилем, где application-identifier = TEAMID.com.danyaIOS.jelly (не * и не чужой App ID), либо перезагрузите iPhone и повторите.",
+        "engine_signing": "Подпись приложения",
+        "settings_copy_log": "Скопировать журнал",
+        "settings_log_copied": "Журнал скопирован",
         "engine_need_activation": "Сначала активируйте движок на вкладке «Главная».",
 
         "home_quick_wallpapers_title": "Анимированные обои",
@@ -180,6 +184,10 @@ final class Localizer: ObservableObject {
         "engine_choose_carrier": "Choose carrier folder",
         "engine_carrier_access": "Files carrier",
         "engine_carrier_pick_failed": "That folder did not work. Pick a folder under “On My iPhone” (not iCloud Drive).",
+        "engine_error_signing": "The Shortcuts service refused the connection (error 4097). Re-sign the IPA with a profile whose application-identifier is TEAMID.com.danyaIOS.jelly (not * and not another App ID), or reboot the iPhone and try again.",
+        "engine_signing": "App signature",
+        "settings_copy_log": "Copy log",
+        "settings_log_copied": "Log copied",
         "engine_need_activation": "Activate the engine on the Home tab first.",
 
         "home_quick_wallpapers_title": "Animated wallpapers",

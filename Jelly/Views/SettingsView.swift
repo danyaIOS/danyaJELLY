@@ -4,10 +4,12 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
+    @State private var logCopied = false
 
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -136,6 +138,21 @@ struct SettingsView: View {
                     )
                 }
 
+                if let summary = engine.identity["summary"], !summary.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(loc.t("engine_signing"))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.6))
+                        Text(summary)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.6))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+
                 Button {
                     engine.activate()
                 } label: {
@@ -172,8 +189,36 @@ struct SettingsView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                Button {
+                    UIPasteboard.general.string = diagnosticText()
+                    logCopied = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: logCopied ? "checkmark.circle.fill" : "doc.on.doc.fill")
+                        Text(loc.t(logCopied ? "settings_log_copied" : "settings_copy_log"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellySecondaryButtonStyle())
             }
         }
+    }
+
+    private func diagnosticText() -> String {
+        var lines: [String] = []
+        lines.append("Jelly \(appVersion)")
+        lines.append("device: \(engine.deviceModel), iOS \(engine.osVersionText)")
+        lines.append("engine: \(engine.statusKey)")
+        if let summary = engine.identity["summary"], !summary.isEmpty {
+            lines.append("signing: \(summary)")
+        }
+        if let detail = engine.lastErrorDetail, !detail.isEmpty {
+            lines.append("error: \(detail)")
+        }
+        lines.append("log:")
+        lines.append(contentsOf: engine.log)
+        return lines.joined(separator: "\n")
     }
 
     private func diagRow(_ label: String, _ value: String) -> some View {

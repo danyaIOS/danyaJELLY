@@ -14,7 +14,7 @@ import Hotd0gKit
 
 enum Hotd0gError: LocalizedError {
     case unsupportedPath(String)
-    case connectionFailed
+    case connectionFailed(String?)
     case missingCarrier
     case notReadable(String)
     case notWritable(String)
@@ -24,7 +24,8 @@ enum Hotd0gError: LocalizedError {
         switch self {
         case .unsupportedPath(let path):
             return "hotd0g does not support \(path)"
-        case .connectionFailed:
+        case .connectionFailed(let detail):
+            if let detail = detail, !detail.isEmpty { return detail }
             return "The Shortcuts service did not respond"
         case .missingCarrier:
             return "No Files carrier folder has been selected"
@@ -227,7 +228,7 @@ final class Hotd0gCore: @unchecked Sendable {
         guard flag(result, "ok") else {
             let detail = (result["detail"] as? String) ?? "connection failed"
             note("connect failed: \(detail)")
-            throw Hotd0gError.connectionFailed
+            throw Hotd0gError.connectionFailed(detail)
         }
         connected = true
         note("hotd0g connected")
@@ -291,11 +292,12 @@ final class Hotd0gCore: @unchecked Sendable {
         }
 
         let lower = lastDetail.lowercased()
+        note("grant failed for \(target): \(lastDetail)")
         if lower.contains("carrier") || lower.contains("on my iphone") || lower.contains("fpid") {
             throw Hotd0gError.missingCarrier
         }
         if lower.contains("interrupted") || lower.contains("xpc") || lower.contains("no xpc") {
-            throw Hotd0gError.connectionFailed
+            throw Hotd0gError.connectionFailed(lastDetail)
         }
         throw Hotd0gError.grantFailed(lastDetail)
     }
@@ -439,17 +441,22 @@ final class Hotd0gCore: @unchecked Sendable {
 
             let signing = dictionary(hd_signing_info())
             var identity: [String: String] = [:]
-            if let summary = signing["summary"] as? String { identity["summary"] = summary }
+            if let summary = signing["summary"] as? String {
+                identity["summary"] = summary
+                note("signing: \(summary)")
+            }
             if let appID = signing["applicationIdentifier"] as? String { identity["applicationIdentifier"] = appID }
 
             var libraryOK = false
             var containersOK = false
+            var lastFailure: Hotd0gError?
             do {
                 _ = try ensureAccess(to: "/private/var/mobile/Library", writable: true)
                 libraryOK = true
                 note("Library access granted")
             } catch {
                 note("Library access failed: \(error.localizedDescription)")
+                lastFailure = (error as? Hotd0gError) ?? .grantFailed(error.localizedDescription)
             }
             do {
                 _ = try ensureAccess(to: "/private/var/mobile/Containers/Data/Application", writable: true)
@@ -457,12 +464,15 @@ final class Hotd0gCore: @unchecked Sendable {
                 note("Containers access granted")
             } catch {
                 note("Containers access failed: \(error.localizedDescription)")
+                lastFailure = (error as? Hotd0gError) ?? .grantFailed(error.localizedDescription)
             }
 
             let ok = libraryOK || containersOK
             let failure: Hotd0gError? = ok
                 ? nil
-                : (carrierAvailable ? .grantFailed("No supported path could be opened") : .missingCarrier)
+                : (carrierAvailable
+                    ? (lastFailure ?? .grantFailed("No supported path could be opened"))
+                    : .missingCarrier)
             return EngineActivationOutcome(
                 ok: ok,
                 identity: identity,
@@ -473,7 +483,7 @@ final class Hotd0gCore: @unchecked Sendable {
                 failure: failure
             )
         } catch {
-            let failure = (error as? Hotd0gError) ?? .connectionFailed
+            let failure = (error as? Hotd0gError) ?? .connectionFailed(nil)
             note("Activation failed: \(error.localizedDescription)")
             return EngineActivationOutcome(
                 ok: false,
@@ -604,8 +614,12 @@ final class Hotd0gEngine: ObservableObject {
             switch failure {
             case .missingCarrier:
                 phase = .failed("carrier")
-            case .connectionFailed:
-                phase = .failed("siri")
+            case .connectionFailed(let detail):
+                if let detail = detail, detail.contains("4097") {
+                    phase = .failed("signing")
+                } else {
+                    phase = .failed("siri")
+                }
             default:
                 phase = .failed("generic")
             }

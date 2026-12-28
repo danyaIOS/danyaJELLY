@@ -96,6 +96,7 @@ struct HomeView: View {
         case "unsupported": return loc.t("engine_unsupported")
         case "no_carrier", "carrier": return loc.t("engine_error_carrier")
         case "carrier_pick": return loc.t("engine_carrier_pick_failed")
+        case "signing": return loc.t("engine_error_signing")
         case "siri": return loc.t("engine_error_siri")
         default:
             if let detail = engine.lastErrorDetail, !detail.isEmpty {
@@ -161,7 +162,7 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if engine.failureKey == "carrier" || engine.failureKey == "carrier_pick" {
+                if !engine.isActive && !engine.isWorking {
                     Button {
                         showCarrierPicker = true
                     } label: {
@@ -199,11 +200,11 @@ struct HomeView: View {
                         Text(loc.t("engine_log_title"))
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundColor(.white.opacity(0.55))
-                        ForEach(Array(engine.log.suffix(3).enumerated()), id: \.offset) { _, line in
+                        ForEach(Array(engine.log.suffix(5).enumerated()), id: \.offset) { _, line in
                             Text(line)
                                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                                 .foregroundColor(.white.opacity(0.55))
-                                .lineLimit(2)
+                                .lineLimit(3)
                         }
                     }
                 }

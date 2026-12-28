@@ -10,6 +10,7 @@ struct SettingsView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @State private var logCopied = false
+    @State private var siriStatusKey: String = ShortcutsAccess.currentKey
 
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -23,6 +24,7 @@ struct SettingsView: View {
                 header
                 languageCard
                 diagnosticsCard
+                shortcutsCard
                 aboutCard
             }
             .padding(.horizontal, 18)
@@ -134,7 +136,9 @@ struct SettingsView: View {
                     )
                     diagRow(
                         loc.t("engine_carrier_access"),
-                        loc.t(engine.carrierOK ? "engine_granted" : "engine_denied")
+                        engine.carrierOK
+                            ? (engine.carrierLabel ?? loc.t("engine_granted"))
+                            : loc.t("engine_carrier_none")
                     )
                 }
 
@@ -219,6 +223,48 @@ struct SettingsView: View {
         lines.append("log:")
         lines.append(contentsOf: engine.log)
         return lines.joined(separator: "\n")
+    }
+
+    private var shortcutsCard: some View {
+        GlassCard(tint: JellyPalette.pink.opacity(0.12)) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(JellyPalette.pink)
+                    Text(loc.t("shortcuts_title"))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                }
+                diagRow(loc.t("shortcuts_status"), loc.t(siriStatusKey))
+                Button {
+                    ShortcutsAccess.request { key in
+                        siriStatusKey = key
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "mic.fill")
+                        Text(loc.t("shortcuts_request"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellySecondaryButtonStyle())
+                Button {
+                    ShortcutsAccess.openSettings()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "gearshape.2.fill")
+                        Text(loc.t("shortcuts_open_settings"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellySecondaryButtonStyle())
+                Text(loc.t("shortcuts_note"))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.68))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func diagRow(_ label: String, _ value: String) -> some View {

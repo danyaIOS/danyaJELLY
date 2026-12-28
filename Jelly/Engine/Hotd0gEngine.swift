@@ -45,6 +45,7 @@ struct EngineActivationOutcome {
     let libraryOK: Bool
     let containersOK: Bool
     let carrierOK: Bool
+    let carrierLabel: String?
     let log: [String]
     let failure: Hotd0gError?
 }
@@ -58,12 +59,23 @@ final class Hotd0gCore: @unchecked Sendable {
     ]
 
     private let carrierDefaultsKey = "jelly.carrier.v1"
+    private let carrierLabelKey = "jelly.carrier.label"
 
     private let lock = NSRecursiveLock()
     private var connected = false
     private var logLines: [String] = []
     private var carrierPrepared = false
     private var carrierAvailable = false
+    private var carrierLabel: String? = UserDefaults.standard.string(forKey: "jelly.carrier.label")
+
+    private func setCarrierLabelLocked(_ label: String?) {
+        carrierLabel = label
+        if let label = label {
+            UserDefaults.standard.set(label, forKey: carrierLabelKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: carrierLabelKey)
+        }
+    }
 
     var log: [String] {
         lock.lock()
@@ -128,6 +140,7 @@ final class Hotd0gCore: @unchecked Sendable {
         hd_set_carrier(data)
         let status = dictionary(hd_carrier_status())
         if flag(status, "hasFpid") {
+            setCarrierLabelLocked(url.lastPathComponent)
             note("carrier restored: \(url.path)")
             return true
         }
@@ -163,6 +176,7 @@ final class Hotd0gCore: @unchecked Sendable {
             let status = dictionary(hd_carrier_status())
             if flag(status, "hasFpid") {
                 UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
+                setCarrierLabelLocked(((path as NSString).lastPathComponent))
                 note("carrier auto: \(path)")
                 return true
             }
@@ -200,11 +214,19 @@ final class Hotd0gCore: @unchecked Sendable {
         defer { lock.unlock() }
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? url.bookmarkData(
+        var bookmark = try? url.bookmarkData(
             options: [],
             includingResourceValuesForKeys: nil,
             relativeTo: nil
-        ) else {
+        )
+        if bookmark == nil {
+            bookmark = try? url.bookmarkData(
+                options: [.minimalBookmark],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+        }
+        guard let data = bookmark else {
             return (false, "bookmark failed")
         }
         hd_set_carrier(data)
@@ -214,6 +236,7 @@ final class Hotd0gCore: @unchecked Sendable {
             return (false, "no fpid")
         }
         UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
+        setCarrierLabelLocked(url.lastPathComponent)
         carrierPrepared = true
         carrierAvailable = true
         note("carrier selected: \(url.path)")
@@ -479,6 +502,7 @@ final class Hotd0gCore: @unchecked Sendable {
                 libraryOK: libraryOK,
                 containersOK: containersOK,
                 carrierOK: carrierAvailable,
+                carrierLabel: carrierLabel,
                 log: logLines,
                 failure: failure
             )
@@ -491,6 +515,7 @@ final class Hotd0gCore: @unchecked Sendable {
                 libraryOK: false,
                 containersOK: false,
                 carrierOK: carrierAvailable,
+                carrierLabel: carrierLabel,
                 log: logLines,
                 failure: failure
             )
@@ -512,6 +537,7 @@ final class Hotd0gEngine: ObservableObject {
     @Published private(set) var libraryOK = false
     @Published private(set) var containersOK = false
     @Published private(set) var carrierOK = false
+    @Published private(set) var carrierLabel: String?
     @Published private(set) var log: [String] = []
     @Published private(set) var lastErrorDetail: String?
 
@@ -603,6 +629,7 @@ final class Hotd0gEngine: ObservableObject {
         libraryOK = outcome.libraryOK
         containersOK = outcome.containersOK
         carrierOK = outcome.carrierOK
+        carrierLabel = outcome.carrierLabel
         log = outcome.log
         if outcome.ok {
             phase = .active
@@ -616,6 +643,8 @@ final class Hotd0gEngine: ObservableObject {
                 phase = .failed("carrier")
             case .connectionFailed(let detail):
                 if let detail = detail, detail.contains("4097") {
+                    phase = .failed("signing")
+                } else if let summary = identity["summary"], summary.contains("bundleMatch=NO") {
                     phase = .failed("signing")
                 } else {
                     phase = .failed("siri")

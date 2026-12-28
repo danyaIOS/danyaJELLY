@@ -136,6 +136,13 @@ struct HomeView: View {
                 VStack(spacing: 8) {
                     InfoRow(label: loc.t("device"), value: engine.deviceModel)
                     InfoRow(label: loc.t("ios_version"), value: engine.osVersionText)
+                    InfoRow(
+                        label: loc.t("engine_carrier_access"),
+                        value: engine.carrierOK
+                            ? (engine.carrierLabel ?? loc.t("engine_granted"))
+                            : loc.t("engine_carrier_none"),
+                        valueColor: engine.carrierOK ? engineColor : Color.white.opacity(0.75)
+                    )
                     if engine.isActive {
                         InfoRow(
                             label: loc.t("engine_library_access"),
@@ -146,11 +153,6 @@ struct HomeView: View {
                             label: loc.t("engine_containers_access"),
                             value: loc.t(engine.containersOK ? "engine_granted" : "engine_denied"),
                             valueColor: engine.containersOK ? engineColor : Color(red: 1.0, green: 0.45, blue: 0.58)
-                        )
-                        InfoRow(
-                            label: loc.t("engine_carrier_access"),
-                            value: loc.t(engine.carrierOK ? "engine_granted" : "engine_denied"),
-                            valueColor: engine.carrierOK ? engineColor : Color(red: 1.0, green: 0.45, blue: 0.58)
                         )
                     }
                 }

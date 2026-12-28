@@ -4,12 +4,14 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct HomeView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
     @Binding var tab: JellyTab
+    @State private var showCarrierPicker = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -22,6 +24,24 @@ struct HomeView: View {
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 24)
+        }
+        .fileImporter(
+            isPresented: $showCarrierPicker,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    engine.setCarrierFolder(url)
+                }
+            case .failure:
+                store.alert = StoreAlert(
+                    titleKey: "engine_choose_carrier",
+                    messageKey: "engine_carrier_pick_failed",
+                    detail: nil
+                )
+            }
         }
     }
 
@@ -74,7 +94,8 @@ struct HomeView: View {
         switch key {
         case "simulator": return loc.t("engine_simulator")
         case "unsupported": return loc.t("engine_unsupported")
-        case "no_carrier": return loc.t("engine_error_no_carrier")
+        case "no_carrier", "carrier": return loc.t("engine_error_carrier")
+        case "carrier_pick": return loc.t("engine_carrier_pick_failed")
         case "siri": return loc.t("engine_error_siri")
         default:
             if let detail = engine.lastErrorDetail, !detail.isEmpty {
@@ -125,6 +146,11 @@ struct HomeView: View {
                             value: loc.t(engine.containersOK ? "engine_granted" : "engine_denied"),
                             valueColor: engine.containersOK ? engineColor : Color(red: 1.0, green: 0.45, blue: 0.58)
                         )
+                        InfoRow(
+                            label: loc.t("engine_carrier_access"),
+                            value: loc.t(engine.carrierOK ? "engine_granted" : "engine_denied"),
+                            valueColor: engine.carrierOK ? engineColor : Color(red: 1.0, green: 0.45, blue: 0.58)
+                        )
                     }
                 }
 
@@ -133,6 +159,19 @@ struct HomeView: View {
                         .font(.system(size: 12.5, weight: .medium, design: .rounded))
                         .foregroundColor(Color(red: 1.0, green: 0.72, blue: 0.78))
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if engine.failureKey == "carrier" || engine.failureKey == "carrier_pick" {
+                    Button {
+                        showCarrierPicker = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "folder.fill")
+                            Text(loc.t("engine_choose_carrier"))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellySecondaryButtonStyle())
                 }
 
                 Button {

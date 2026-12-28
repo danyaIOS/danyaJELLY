@@ -3,11 +3,13 @@
 //  Jelly
 //
 //  Swift bridge to the hotd0g sandbox escape (Simon Münch / lostfnm, GPL-3.0).
-//  hotd0g needs no pairing file and works on iOS 15.0 – 27.3.
+//  Uses the hardened hotd0g/blobswap shim from Samae (GPL-3.0) that skips the
+//  gated Shortcuts control call and works on iOS 15.0 – 27.3.
 //
 
 import Foundation
 import SwiftUI
+import Darwin
 import Hotd0gKit
 
 enum Hotd0gError: LocalizedError {
@@ -25,7 +27,7 @@ enum Hotd0gError: LocalizedError {
         case .connectionFailed:
             return "The Shortcuts service did not respond"
         case .missingCarrier:
-            return "No iCloud Drive carrier bookmark"
+            return "No Files carrier folder has been selected"
         case .notReadable(let path):
             return "\(path) is not readable"
         case .notWritable(let path):
@@ -41,11 +43,12 @@ struct EngineActivationOutcome {
     let identity: [String: String]
     let libraryOK: Bool
     let containersOK: Bool
+    let carrierOK: Bool
     let log: [String]
     let failure: Hotd0gError?
 }
 
-/// Thread-safe low-level wrapper around the hotd0g C shim.
+/// Thread-safe low-level wrapper around the hotd0g blobswap shim.
 final class Hotd0gCore: @unchecked Sendable {
     static let roots = [
         "/private/var/mobile/Containers",
@@ -53,10 +56,13 @@ final class Hotd0gCore: @unchecked Sendable {
         "/private/var/mobile/Library"
     ]
 
+    private let carrierDefaultsKey = "jelly.carrier.v1"
+
     private let lock = NSRecursiveLock()
     private var connected = false
-    private var grantedPaths = Set<String>()
     private var logLines: [String] = []
+    private var carrierPrepared = false
+    private var carrierAvailable = false
 
     var log: [String] {
         lock.lock()
@@ -71,7 +77,7 @@ final class Hotd0gCore: @unchecked Sendable {
         }
     }
 
-    // MARK: - Paths
+    // MARK: - Helpers
 
     static func canonical(_ path: String) -> String {
         var p = URL(fileURLWithPath: path).standardizedFileURL.path
@@ -85,10 +91,16 @@ final class Hotd0gCore: @unchecked Sendable {
         roots.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 
-    // MARK: - Status
-
-    private func status(_ path: String) -> [String: Any] {
-        (hd_status(path) as? [String: Any]) ?? [:]
+    private func dictionary(_ value: Any?) -> [String: Any] {
+        if let d = value as? [String: Any] { return d }
+        if let d = value as? NSDictionary {
+            var out: [String: Any] = [:]
+            for (key, val) in d {
+                if let key = key as? String { out[key] = val }
+            }
+            return out
+        }
+        return [:]
     }
 
     private func flag(_ dictionary: [String: Any], _ key: String) -> Bool {
@@ -97,33 +109,141 @@ final class Hotd0gCore: @unchecked Sendable {
         return false
     }
 
-    func hasAccess(_ rawPath: String, writable: Bool) -> Bool {
-        let path = Self.canonical(rawPath)
-        let state = status(path)
-        guard flag(state, "exists") else { return false }
-        let isDirectory = flag(state, "isDir")
-        let readable = flag(state, "readable") || (isDirectory && flag(state, "listable"))
-        guard readable else { return false }
-        return !writable || flag(state, "writable")
+    // MARK: - Carrier
+
+    private func restoreSavedCarrierLocked() -> Bool {
+        guard let data = UserDefaults.standard.data(forKey: carrierDefaultsKey) else { return false }
+        var stale = false
+        guard let url = try? URL(
+            resolvingBookmarkData: data,
+            options: [],
+            relativeTo: nil,
+            bookmarkDataIsStale: &stale
+        ), !stale else {
+            UserDefaults.standard.removeObject(forKey: carrierDefaultsKey)
+            return false
+        }
+        let _ = url.startAccessingSecurityScopedResource()
+        hd_set_carrier(data)
+        let status = dictionary(hd_carrier_status())
+        if flag(status, "hasFpid") {
+            note("carrier restored: \(url.path)")
+            return true
+        }
+        hd_set_carrier(nil)
+        UserDefaults.standard.removeObject(forKey: carrierDefaultsKey)
+        return false
     }
 
-    // MARK: - Connection
+    private func discoverCarrierLocked() -> Bool {
+        let fm = FileManager.default
+        let docs = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
+        try? fm.createDirectory(atPath: docs, withIntermediateDirectories: true)
+        let marker = (docs as NSString).appendingPathComponent("Jelly.carrier")
+        if !fm.fileExists(atPath: marker) {
+            fm.createFile(atPath: marker, contents: Data("jelly".utf8))
+        }
+
+        var candidates = [marker, docs]
+        candidates.append("/private/var/mobile/Library/Mobile Documents")
+        candidates.append("/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs")
+        if let cloud = fm.url(forUbiquityContainerIdentifier: nil)?.path {
+            candidates.append(cloud)
+        }
+
+        for path in candidates {
+            guard fm.fileExists(atPath: path) else { continue }
+            guard let data = try? URL(fileURLWithPath: path).bookmarkData(
+                options: [],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            ) else { continue }
+            hd_set_carrier(data)
+            let status = dictionary(hd_carrier_status())
+            if flag(status, "hasFpid") {
+                UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
+                note("carrier auto: \(path)")
+                return true
+            }
+            hd_set_carrier(nil)
+        }
+        return false
+    }
+
+    private func prepareCarrierLocked() -> Bool {
+        if carrierPrepared { return carrierAvailable }
+        carrierPrepared = true
+        if hd_has_carrier() {
+            let status = dictionary(hd_carrier_status())
+            if flag(status, "hasFpid") {
+                carrierAvailable = true
+                return true
+            }
+            hd_set_carrier(nil)
+        }
+        if restoreSavedCarrierLocked() {
+            carrierAvailable = true
+            return true
+        }
+        if discoverCarrierLocked() {
+            carrierAvailable = true
+            return true
+        }
+        carrierAvailable = false
+        return false
+    }
+
+    /// Adopts a folder picked by the user under "On My iPhone" as the Files carrier.
+    func adoptCarrier(_ url: URL) -> (ok: Bool, detail: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? url.bookmarkData(
+            options: [],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) else {
+            return (false, "bookmark failed")
+        }
+        hd_set_carrier(data)
+        let status = dictionary(hd_carrier_status())
+        guard flag(status, "hasFpid") else {
+            hd_set_carrier(nil)
+            return (false, "no fpid")
+        }
+        UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
+        carrierPrepared = true
+        carrierAvailable = true
+        note("carrier selected: \(url.path)")
+        return (true, url.lastPathComponent)
+    }
+
+    // MARK: - Connection & grants
 
     private func connectIfNeeded() throws {
         if connected { return }
-        let result = (hd_connect() as? [String: Any]) ?? [:]
+        let result = dictionary(hd_connect())
         guard flag(result, "ok") else {
+            let detail = (result["detail"] as? String) ?? "connection failed"
+            note("connect failed: \(detail)")
             throw Hotd0gError.connectionFailed
         }
         connected = true
         note("hotd0g connected")
     }
 
-    // MARK: - Access
+    private func grantPath(_ path: String) -> (ok: Bool, detail: String) {
+        let result = dictionary(hd_grant_path(path))
+        if flag(result, "ok") {
+            return (true, (result["path"] as? String) ?? path)
+        }
+        let detail = (result["detail"] as? String)
+            ?? (result["stage"] as? String)
+            ?? "access was not granted"
+        return (false, detail)
+    }
 
-    /// Makes sure the calling process can read (and optionally write) a path
-    /// inside the hotd0g roots, granting sandbox extensions through the
-    /// PhotosFileProvider, bookmark or inode routes.
     @discardableResult
     func ensureAccess(to rawPath: String, writable: Bool = true) throws -> String {
         lock.lock()
@@ -133,82 +253,51 @@ final class Hotd0gCore: @unchecked Sendable {
         guard Self.isAllowed(path) else {
             throw Hotd0gError.unsupportedPath(path)
         }
-        if hasAccess(path, writable: writable) {
+        if access(path, writable ? W_OK : R_OK) == 0 {
             return path
-        }
-        if grantedPaths.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
-            if hasAccess(path, writable: writable) || !flag(status(path), "exists") {
-                return path
-            }
         }
 
         try connectIfNeeded()
+        _ = prepareCarrierLocked()
 
-        var candidates: [String] = []
-        var current = path
-        while Self.isAllowed(current) && !candidates.contains(current) {
-            candidates.append(current)
-            let parent = (current as NSString).deletingLastPathComponent
-            if parent == current || !Self.isAllowed(parent) { break }
-            current = parent
+        let fm = FileManager.default
+        var target = path
+        while !fm.fileExists(atPath: target) {
+            let parent = (target as NSString).deletingLastPathComponent
+            if parent == target || !Self.isAllowed(parent) { break }
+            target = parent
         }
 
-        var lastReason = "The system service refused the request"
-        for candidate in candidates {
-            if hasAccess(path, writable: writable) {
-                return path
-            }
-            let exists = flag(status(candidate), "exists")
-
-            let photos = (hd_photos_grant(candidate) as? [String: Any]) ?? [:]
-            if flag(photos, "ok"),
-               hasAccess(path, writable: writable) || !flag(status(path), "exists") {
-                grantedPaths.insert(candidate)
-                note("access granted (photos): \(candidate)")
-                return path
-            }
-            if let error = photos["error"] as? String, !error.isEmpty {
-                lastReason = error
-            }
-
-            if exists {
-                let bookmark = (hd_grant(candidate) as? [String: Any]) ?? [:]
-                if flag(bookmark, "ok"),
-                   hasAccess(path, writable: writable) || !flag(status(path), "exists") {
-                    grantedPaths.insert(candidate)
-                    note("access granted (bookmark): \(candidate)")
-                    return path
+        var result = grantPath(target)
+        var lastDetail = result.detail
+        if !result.ok {
+            var current = (target as NSString).deletingLastPathComponent
+            while Self.isAllowed(current), current != "/" {
+                let attempt = grantPath(current)
+                if attempt.ok {
+                    result = attempt
+                    break
                 }
-                if let error = bookmark["error"] as? String, !error.isEmpty {
-                    lastReason = error
-                }
-
-                let fid = (hd_fid_grant(candidate) as? [String: Any]) ?? [:]
-                if flag(fid, "ok"),
-                   hasAccess(path, writable: writable) || !flag(status(path), "exists") {
-                    grantedPaths.insert(candidate)
-                    note("access granted (inode): \(candidate)")
-                    return path
-                }
-                if let detail = fid["detail"] as? String, !detail.isEmpty {
-                    lastReason = detail
-                }
+                lastDetail = attempt.detail
+                let parent = (current as NSString).deletingLastPathComponent
+                if parent == current { break }
+                current = parent
             }
         }
 
-        let state = status(path)
-        if flag(state, "exists") {
-            let isDirectory = flag(state, "isDir")
-            let readable = flag(state, "readable") || (isDirectory && flag(state, "listable"))
-            if !readable { throw Hotd0gError.notReadable(path) }
-            if writable && !flag(state, "writable") { throw Hotd0gError.notWritable(path) }
+        if result.ok {
+            note("access granted: \(target)")
+            return path
         }
 
-        let lower = lastReason.lowercased()
-        if lower.contains("no carrier") || lower.contains("carrier bookmark") {
+        let lower = lastDetail.lowercased()
+        if lower.contains("carrier") || lower.contains("on my iphone") || lower.contains("fpid") {
             throw Hotd0gError.missingCarrier
         }
-        throw Hotd0gError.grantFailed(lastReason)
+        if lower.contains("interrupted") || lower.contains("xpc") || lower.contains("no xpc") {
+            throw Hotd0gError.connectionFailed
+        }
+        throw Hotd0gError.grantFailed(lastDetail)
     }
 
     // MARK: - File operations
@@ -216,63 +305,109 @@ final class Hotd0gCore: @unchecked Sendable {
     func readFile(_ rawPath: String) throws -> Data {
         lock.lock()
         defer { lock.unlock() }
-        let path = try ensureAccess(to: rawPath, writable: false)
-        return try Data(contentsOf: URL(fileURLWithPath: path))
+        let path = Self.canonical(rawPath)
+        let result = dictionary(hd_read_file(path))
+        if flag(result, "ok"), let data = result["data"] as? Data {
+            return data
+        }
+        let dir = (path as NSString).deletingLastPathComponent
+        _ = try? ensureAccess(to: dir, writable: false)
+        let retry = dictionary(hd_read_file(path))
+        if flag(retry, "ok"), let data = retry["data"] as? Data {
+            return data
+        }
+        let detail = (retry["detail"] as? String)
+            ?? (result["detail"] as? String)
+            ?? "read failed"
+        throw Hotd0gError.notReadable("\(path): \(detail)")
     }
 
     func writeFile(_ rawPath: String, data: Data) throws {
         lock.lock()
         defer { lock.unlock() }
         let path = Self.canonical(rawPath)
-        let parent = (path as NSString).deletingLastPathComponent
         let fm = FileManager.default
+        let dir = (path as NSString).deletingLastPathComponent
 
-        _ = try ensureAccess(to: parent, writable: true)
-        if !fm.fileExists(atPath: parent) {
-            try fm.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        if !fm.fileExists(atPath: dir) {
+            try createDirectoryLocked(dir)
         }
+        _ = try? ensureAccess(to: dir, writable: true)
+
         if fm.fileExists(atPath: path) {
-            do {
-                try data.write(to: URL(fileURLWithPath: path), options: [])
-                return
-            } catch {
-                _ = try? ensureAccess(to: path, writable: true)
-                try data.write(to: URL(fileURLWithPath: path), options: [])
-                return
+            let result = dictionary(hd_write_file(path, data))
+            if flag(result, "ok") { return }
+        }
+
+        var fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0o644)
+        if fd < 0 {
+            _ = try? ensureAccess(to: dir, writable: true)
+            fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0o644)
+        }
+        guard fd >= 0 else {
+            throw Hotd0gError.notWritable("\(path): \(String(cString: strerror(errno)))")
+        }
+        defer { close(fd) }
+
+        var success = true
+        data.withUnsafeBytes { raw in
+            guard var pointer = raw.baseAddress else { return }
+            var remaining = raw.count
+            while remaining > 0 {
+                let written = write(fd, pointer, remaining)
+                if written <= 0 {
+                    success = false
+                    break
+                }
+                remaining -= written
+                pointer = pointer.advanced(by: written)
             }
         }
-        if !fm.createFile(atPath: path, contents: data) {
-            _ = try? ensureAccess(to: path, writable: true)
-            if !fm.createFile(atPath: path, contents: data) {
-                throw Hotd0gError.notWritable(path)
-            }
-        } else {
-            // Make the freshly created file known to the engine as well.
-            _ = try? ensureAccess(to: path, writable: true)
+        fsync(fd)
+        if !success {
+            throw Hotd0gError.notWritable("\(path): write failed")
+        }
+    }
+
+    private func createDirectoryLocked(_ rawPath: String) throws {
+        let path = Self.canonical(rawPath)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: path) { return }
+
+        var ancestor = path
+        while !fm.fileExists(atPath: ancestor) {
+            let parent = (ancestor as NSString).deletingLastPathComponent
+            if parent == ancestor || !Self.isAllowed(parent) { break }
+            ancestor = parent
+        }
+        if Self.isAllowed(ancestor) {
+            _ = try? ensureAccess(to: ancestor, writable: true)
+        }
+        do {
+            try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+        } catch {
+            let parent = (path as NSString).deletingLastPathComponent
+            _ = try? ensureAccess(to: parent, writable: true)
+            try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
         }
     }
 
     func createDirectory(_ rawPath: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        let path = Self.canonical(rawPath)
-        let fm = FileManager.default
-        if fm.fileExists(atPath: path) { return }
-        let parent = (path as NSString).deletingLastPathComponent
-        _ = try ensureAccess(to: parent, writable: true)
-        try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+        try createDirectoryLocked(rawPath)
     }
 
     func listDirectory(_ rawPath: String) throws -> [String] {
         lock.lock()
         defer { lock.unlock() }
-        let path = try ensureAccess(to: rawPath, writable: false)
+        let path = Self.canonical(rawPath)
+        _ = try? ensureAccess(to: path, writable: false)
         return try FileManager.default.contentsOfDirectory(atPath: path)
     }
 
     func itemExists(_ rawPath: String) -> Bool {
-        let path = Self.canonical(rawPath)
-        return FileManager.default.fileExists(atPath: path)
+        FileManager.default.fileExists(atPath: Self.canonical(rawPath))
     }
 
     func isDirectory(_ rawPath: String) -> Bool {
@@ -287,13 +422,10 @@ final class Hotd0gCore: @unchecked Sendable {
         let path = Self.canonical(rawPath)
         let fm = FileManager.default
         guard fm.fileExists(atPath: path) else { return }
-        _ = try ensureAccess(to: path, writable: true)
-        do {
-            try fm.removeItem(atPath: path)
-        } catch {
-            _ = try? ensureAccess(to: path, writable: true)
-            try fm.removeItem(atPath: path)
-        }
+        let dir = (path as NSString).deletingLastPathComponent
+        _ = try? ensureAccess(to: dir, writable: true)
+        _ = try? ensureAccess(to: path, writable: true)
+        try fm.removeItem(atPath: path)
     }
 
     // MARK: - Activation
@@ -302,12 +434,13 @@ final class Hotd0gCore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         do {
+            _ = prepareCarrierLocked()
             try connectIfNeeded()
-            let rawIdentity = (hd_identity() as? [String: Any]) ?? [:]
+
+            let signing = dictionary(hd_signing_info())
             var identity: [String: String] = [:]
-            for (key, value) in rawIdentity {
-                identity["\(key)"] = "\(value)"
-            }
+            if let summary = signing["summary"] as? String { identity["summary"] = summary }
+            if let appID = signing["applicationIdentifier"] as? String { identity["applicationIdentifier"] = appID }
 
             var libraryOK = false
             var containersOK = false
@@ -327,13 +460,17 @@ final class Hotd0gCore: @unchecked Sendable {
             }
 
             let ok = libraryOK || containersOK
+            let failure: Hotd0gError? = ok
+                ? nil
+                : (carrierAvailable ? .grantFailed("No supported path could be opened") : .missingCarrier)
             return EngineActivationOutcome(
                 ok: ok,
                 identity: identity,
                 libraryOK: libraryOK,
                 containersOK: containersOK,
+                carrierOK: carrierAvailable,
                 log: logLines,
-                failure: ok ? nil : .grantFailed("No supported path could be opened")
+                failure: failure
             )
         } catch {
             let failure = (error as? Hotd0gError) ?? .connectionFailed
@@ -343,6 +480,7 @@ final class Hotd0gCore: @unchecked Sendable {
                 identity: [:],
                 libraryOK: false,
                 containersOK: false,
+                carrierOK: carrierAvailable,
                 log: logLines,
                 failure: failure
             )
@@ -363,6 +501,7 @@ final class Hotd0gEngine: ObservableObject {
     @Published private(set) var identity: [String: String] = [:]
     @Published private(set) var libraryOK = false
     @Published private(set) var containersOK = false
+    @Published private(set) var carrierOK = false
     @Published private(set) var log: [String] = []
     @Published private(set) var lastErrorDetail: String?
 
@@ -432,10 +571,28 @@ final class Hotd0gEngine: ObservableObject {
         }
     }
 
+    /// Adopts the folder the user picked under "On My iPhone", then retries activation.
+    func setCarrierFolder(_ url: URL) {
+        guard !isWorking else { return }
+        phase = .working
+        let core = self.core
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { core.adoptCarrier(url) }.value
+            if result.ok {
+                self.phase = .idle
+                self.activate()
+            } else {
+                self.lastErrorDetail = result.detail
+                self.phase = .failed("carrier_pick")
+            }
+        }
+    }
+
     private func apply(_ outcome: EngineActivationOutcome) {
         identity = outcome.identity
         libraryOK = outcome.libraryOK
         containersOK = outcome.containersOK
+        carrierOK = outcome.carrierOK
         log = outcome.log
         if outcome.ok {
             phase = .active
@@ -446,7 +603,7 @@ final class Hotd0gEngine: ObservableObject {
         if let failure = outcome.failure {
             switch failure {
             case .missingCarrier:
-                phase = .failed("no_carrier")
+                phase = .failed("carrier")
             case .connectionFailed:
                 phase = .failed("siri")
             default:

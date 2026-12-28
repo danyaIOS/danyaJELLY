@@ -130,6 +130,10 @@ struct SettingsView: View {
                         loc.t("engine_containers_access"),
                         loc.t(engine.containersOK ? "engine_granted" : "engine_denied")
                     )
+                    diagRow(
+                        loc.t("engine_carrier_access"),
+                        loc.t(engine.carrierOK ? "engine_granted" : "engine_denied")
+                    )
                 }
 
                 Button {

@@ -74,6 +74,10 @@ final class Localizer: ObservableObject {
         "engine_error_prefix": "Ошибка движка",
         "engine_error_no_carrier": "Не найден носитель iCloud Drive. Войдите в iCloud, откройте приложение «Файлы» и повторите попытку.",
         "engine_error_siri": "Служба «Быстрых команд» не отвечает. Включите Siri и поиск в настройках и перезагрузите устройство.",
+        "engine_error_carrier": "Для доступа к файлам выберите любую папку в «На iPhone» — её содержимое не читается. Нажмите «Выбрать папку-носитель» и укажите папку в «На iPhone».",
+        "engine_choose_carrier": "Выбрать папку-носитель",
+        "engine_carrier_access": "Носитель Files",
+        "engine_carrier_pick_failed": "Эта папка не подошла. Выберите папку в «На iPhone» (не iCloud Drive).",
         "engine_need_activation": "Сначала активируйте движок на вкладке «Главная».",
 
         "home_quick_wallpapers_title": "Анимированные обои",
@@ -172,6 +176,10 @@ final class Localizer: ObservableObject {
         "engine_error_prefix": "Engine error",
         "engine_error_no_carrier": "No iCloud Drive carrier found. Sign in to iCloud, open the Files app and try again.",
         "engine_error_siri": "The Shortcuts service is not responding. Turn on Siri & Search in Settings and reboot the device.",
+        "engine_error_carrier": "To get file access, pick any folder under “On My iPhone” — its contents are not read. Tap “Choose carrier folder” and select a folder under “On My iPhone”.",
+        "engine_choose_carrier": "Choose carrier folder",
+        "engine_carrier_access": "Files carrier",
+        "engine_carrier_pick_failed": "That folder did not work. Pick a folder under “On My iPhone” (not iCloud Drive).",
         "engine_need_activation": "Activate the engine on the Home tab first.",
 
         "home_quick_wallpapers_title": "Animated wallpapers",

@@ -4,15 +4,20 @@ Upstream project: https://github.com/lostfnm/hotd0g
 Upstream author: Simon Münch (lostfnm)
 Copyright (C) 2026 Simon Münch (lostfnm)
 
-Hotd0gShim.h and Hotd0gShim.m are distributed under GNU GPL version 3
-or (at your option) any later version. The complete license text is in LICENSE.
+Hotd0gShim.h, Hotd0gShim.m, bookmark.h and bookmark.m are distributed under
+GNU GPL version 3 (see the LICENSE file in the repository root).
 
-Swiss Knife integration, 2026-12-13:
-- The upstream shim is included as the low-level access provider.
-- Swiss Knife adds a separate Swift adapter, serialized access, path allowlisting,
-  localized errors, feature routing, backups, and post-write verification.
-- The upstream shim files retain their original copyright and license headers.
-- No support is claimed for Keychain, TCC, live Health data, or paths outside the
-  roots documented by the upstream author.
+The shim files were taken from Samae:
+- https://github.com/Mikasa-san/Samae (Sources/Access/Hotd0gShim.{h,m}, bookmark.{h,m})
+- Samae is released under GPL-3.0. Its shim is based on hotd0g by lostfnm
+  ("AirBeep hotd0g shim") and on the blobswap carrier technique.
+- The shim keeps the upstream copyright and license headers and adds a
+  hardened XPC connection, carrier bookmark handling, grant caching and
+  in-place file writes.
 
-The integration does not imply that upstream has reviewed or endorsed Swiss Knife.
+Jelly integrates the shim as the low-level file access provider and adds its
+own Swift wrapper (Hotd0gCore), carrier folder picker and diagnostics.
+
+The integration does not imply that upstream authors reviewed or endorsed Jelly.
+Support is limited to the roots documented by hotd0g: mobile Containers,
+Media and Library. Keychain, TCC and live Health data are excluded.

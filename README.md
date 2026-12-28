@@ -35,6 +35,6 @@ zip -qr Jelly.ipa Payload
 ## Лицензии и благодарности
 
 - Jelly распространяется под лицензией **GPL-3.0** (см. [LICENSE](LICENSE)).
-- [hotd0g](https://github.com/lostfnm/hotd0g) — Simon Münch (lostfnm), GPL-3.0. Шим `Hotd0gShim.m` основан на интеграции из [Swiss Knife](https://github.com/werpon2k16/swiss-knife) (Werpon, AGPL-3.0); см. [Hotd0gKit/NOTICE.md](Hotd0gKit/NOTICE.md).
+- [hotd0g](https://github.com/lostfnm/hotd0g) — Simon Münch (lostfnm), GPL-3.0. Шим `Hotd0gShim` основан на наработках [Samae](https://github.com/Mikasa-san/Samae) (GPL-3.0, AirBeep shim и blobswap carrier); см. [Hotd0gKit/NOTICE.md](Hotd0gKit/NOTICE.md).
 - [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) — Thomas Zoechling, MIT.
 - Формат и установка `.tendies` вдохновлены [Samae](https://github.com/Mikasa-san/Samae) (Mikasa-san, GPL-3.0).

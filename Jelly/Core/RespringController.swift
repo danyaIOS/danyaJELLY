@@ -7,6 +7,9 @@
 //  Uses the NeoSpring WebKit memory-pressure technique
 //  (credits: rooootdev, skadz108, neonmodder123), as in Placard (GPL-3.0).
 //
+//  The overlay lives in its own high-level window so it covers sheets and
+//  full-screen covers and the WebKit view is always rendered, never occluded.
+//
 
 import SwiftUI
 import UIKit
@@ -16,6 +19,7 @@ import WebKit
 final class RespringController: ObservableObject {
     @Published private(set) var isRespiring = false
 
+    private var overlayWindow: UIWindow?
     private var startedAt: Date?
     private var sawResign = false
     private var observing = false
@@ -26,16 +30,37 @@ final class RespringController: ObservableObject {
         startedAt = Date()
         sawResign = false
         observeIfNeeded()
+        presentOverlay()
         // Safety net: if SpringBoard did not restart (or the app never came
         // back), drop the overlay and fall back to opening PosterBoard so the
         // wallpaper gallery still reloads.
         DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
             guard let self, self.isRespiring else { return }
-            self.isRespiring = false
+            self.finish()
             if UIApplication.shared.applicationState == .active {
                 PosterBoardRefresh.openPosterBoard()
             }
         }
+    }
+
+    private func presentOverlay() {
+        guard overlayWindow == nil else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
+            return
+        }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 1
+        window.backgroundColor = .black
+        window.rootViewController = UIHostingController(rootView: RespringOverlay())
+        window.isHidden = false
+        overlayWindow = window
+    }
+
+    private func finish() {
+        isRespiring = false
+        overlayWindow?.isHidden = true
+        overlayWindow = nil
     }
 
     private func observeIfNeeded() {
@@ -66,15 +91,14 @@ final class RespringController: ObservableObject {
         guard isRespiring, sawResign,
               let startedAt, Date().timeIntervalSince(startedAt) > 1.5 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.isRespiring = false
+            guard let self, self.isRespiring else { return }
+            self.finish()
         }
     }
 }
 
 /// Full-screen black overlay that drives the respring and shows progress.
 struct RespringOverlay: View {
-    let text: String
-
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -82,7 +106,7 @@ struct RespringOverlay: View {
                 .ignoresSafeArea()
             VStack(spacing: 10) {
                 ProgressView().tint(.white)
-                Text(text)
+                Text(Localizer.shared.t("respring_in_progress"))
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundColor(.white)
             }

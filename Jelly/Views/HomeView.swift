@@ -9,11 +9,10 @@ import UniformTypeIdentifiers
 struct HomeView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
-    @EnvironmentObject private var respring: RespringController
+    @Binding var tab: JellyTab
     let settingsOpen: Bool
     let onOpenSettings: () -> Void
     @State private var showCarrierPicker = false
-    @State private var showRespringConfirm = false
     @State private var gearRotation: Double = 0
 
     var body: some View {
@@ -21,7 +20,7 @@ struct HomeView: View {
             VStack(spacing: 16) {
                 header
                 engineCard
-                quickRespringCard
+                quickWallpapersCard
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -40,18 +39,6 @@ struct HomeView: View {
                 engine.setCarrierFolder(url)
             })
             .ignoresSafeArea()
-        }
-        .confirmationDialog(
-            loc.t("respring_title"),
-            isPresented: $showRespringConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(loc.t("respring_confirm")) {
-                respring.trigger()
-            }
-            Button(loc.t("common_cancel"), role: .cancel) {}
-        } message: {
-            Text(loc.t("respring_message"))
         }
     }
 
@@ -221,11 +208,13 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Quick respring card
+    // MARK: - Quick wallpapers card
 
-    private var quickRespringCard: some View {
+    private var quickWallpapersCard: some View {
         Button {
-            showRespringConfirm = true
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                tab = .wallpapers
+            }
         } label: {
             GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 16) {
                 HStack(spacing: 14) {
@@ -234,15 +223,15 @@ struct HomeView: View {
                             .fill(JellyPalette.buttonGradient)
                             .frame(width: 52, height: 52)
                             .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 6)
-                        Image(systemName: "arrow.triangle.2.circlepath")
+                        Image(systemName: "photo.on.rectangle.angled")
                             .font(.system(size: 22, weight: .bold))
                             .foregroundColor(.black)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(loc.t("home_quick_respring_title"))
+                        Text(loc.t("home_quick_wallpapers_title"))
                             .font(.system(size: 16, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
-                        Text(loc.t("home_quick_respring_sub"))
+                        Text(loc.t("home_quick_wallpapers_sub"))
                             .font(.system(size: 12.5, weight: .medium, design: .rounded))
                             .foregroundColor(.white.opacity(0.72))
                             .fixedSize(horizontal: false, vertical: true)

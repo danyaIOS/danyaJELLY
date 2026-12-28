@@ -82,120 +82,38 @@ enum PosterBoardInstaller {
             .appendingPathComponent("Extensions", isDirectory: true)
 
         var writtenIDs: [String] = []
-        var usedProviders: [String] = []
+        var usedExt: String?
         for group in groups {
             let isCollections = group.ext == collectionsLegacy || group.ext == collectionsModern
-            let targetExtensions = isCollections
-                ? collectionsTargets(engine: engine, extensionsRoot: extensionsRoot)
-                : [group.ext]
+            let targetExt = isCollections
+                ? collectionsTarget(engine: engine, extensionsRoot: extensionsRoot)
+                : group.ext
             for descriptor in group.folders {
                 let name = stableDescriptorName(for: descriptor)
                 if isCollections {
                     normalizeCollectionsDescriptor(in: descriptor)
                 }
-                if !targetExtensions.contains(mercuryExt) {
+                if targetExt != mercuryExt {
                     randomizeIdentifier(in: descriptor)
                 }
-                // iOS 26.4+/27 keeps both Collections providers around; mirror the
-                // descriptor into every one of them so the gallery finds it no
-                // matter which provider PosterBoard enumerates.
-                for targetExt in targetExtensions {
-                    let descriptorsDirectory = extensionsRoot
-                        .appendingPathComponent(targetExt, isDirectory: true)
-                        .appendingPathComponent("descriptors", isDirectory: true)
-                    let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
-                    try engine.createDirectory(descriptorsDirectory.path)
-                    if engine.itemExists(destination.path) {
-                        try? engine.removeItem(destination.path)
-                    }
-                    try writeTree(from: descriptor, to: destination, engine: engine)
-                    let writtenFiles = (try? engine.listDirectory(destination.path)) ?? []
-                    guard !writtenFiles.isEmpty else {
-                        throw PosterInstallError.archive("The descriptor was not written to PosterBoard")
-                    }
+                let descriptorsDirectory = extensionsRoot
+                    .appendingPathComponent(targetExt, isDirectory: true)
+                    .appendingPathComponent("descriptors", isDirectory: true)
+                let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
+                try engine.createDirectory(descriptorsDirectory.path)
+                if engine.itemExists(destination.path) {
+                    try? engine.removeItem(destination.path)
+                }
+                try writeTree(from: descriptor, to: destination, engine: engine)
+                let writtenFiles = (try? engine.listDirectory(destination.path)) ?? []
+                guard !writtenFiles.isEmpty else {
+                    throw PosterInstallError.archive("The descriptor was not written to PosterBoard")
                 }
                 writtenIDs.append(name)
-                for ext in targetExtensions where !usedProviders.contains(ext) {
-                    usedProviders.append(ext)
-                }
+                usedExt = targetExt
             }
         }
-        refreshGallery(engine: engine, container: container, version: version)
-        return PosterInstallReport(
-            ids: writtenIDs,
-            ext: usedProviders.isEmpty ? nil : usedProviders.joined(separator: ", "),
-            written: writtenIDs.count
-        )
-    }
-
-    // MARK: - Gallery refresh (iOS 26.4+ / iOS 27)
-
-    /// PosterBoard caches the gallery list in `GalleryCache` and only rescans the
-    /// descriptors when that cache is gone or its persistence keys are reset —
-    /// without this, new packs never show up until a reboot. Same approach as
-    /// Samae (GPL-3.0).
-    private static func refreshGallery(engine: Hotd0gCore, container: URL, version: String) {
-        let storeRoot = container
-            .appendingPathComponent("Library", isDirectory: true)
-            .appendingPathComponent("Application Support", isDirectory: true)
-            .appendingPathComponent("PRBPosterExtensionDataStore", isDirectory: true)
-            .appendingPathComponent(version, isDirectory: true)
-        let galleryCache = storeRoot.appendingPathComponent("GalleryCache", isDirectory: true)
-        _ = try? engine.ensureAccess(to: galleryCache.path, writable: true)
-        if let items = try? engine.listDirectory(galleryCache.path) {
-            for item in items {
-                try? engine.removeItem(galleryCache.appendingPathComponent(item).path)
-            }
-        }
-        updatePosterBoardDefaults(engine: engine, container: container)
-    }
-
-    /// Writes PosterBoard's unprotected user defaults: drops stale gallery state
-    /// and, on iOS 26.4+, persists the modern CollectionsPoster provider and the
-    /// completed provider migrations so new descriptors are picked up.
-    private static func updatePosterBoardDefaults(engine: Hotd0gCore, container: URL) {
-        let prefsDir = container
-            .appendingPathComponent("Library", isDirectory: true)
-            .appendingPathComponent("Preferences", isDirectory: true)
-        let prefsFile = prefsDir.appendingPathComponent("com.apple.PosterBoard.unprotectedUserDefaults.plist")
-        _ = try? engine.ensureAccess(to: prefsDir.path, writable: true)
-        var dict: [String: Any] = [:]
-        if engine.itemExists(prefsFile.path) {
-            // Never clobber the file if it cannot be read first.
-            guard let data = try? engine.readFile(prefsFile.path),
-                  let parsed = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any]
-            else { return }
-            dict = parsed
-        }
-        dict["PBF_LOCALE_DID_CHANGE"] = false
-        dict["PBF_RESET_FILE_PROTECTIONS"] = true
-        let os = ProcessInfo.processInfo.operatingSystemVersion
-        if os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4) {
-            var persisted = (dict["PersistedPosterContainerBundleIdentifiers"] as? [String]) ?? []
-            if !persisted.contains(collectionsModern) {
-                persisted.append(collectionsModern)
-            }
-            dict["PersistedPosterContainerBundleIdentifiers"] = persisted
-            let requiredMigrations = [
-                "com.apple.Posters.UnityPosterApp.ExtragalacticPoster",
-                "com.apple.Posters.WeatherPosterApp.WeatherPoster",
-                "com.apple.Posters.UnityPosterApp.Unity2025Poster",
-                "com.apple.Posters.UnityPosterApp.UnityPosterExtension",
-                "com.apple.Posters.UnityPosterApp.RhizomePoster",
-                "com.apple.Posters.KaleidoscopePosterApp.KaleidoscopePoster"
-            ]
-            var migrations = (dict["CompletedPosterBundleIdentifierMigrations"] as? [String]) ?? []
-            for migration in requiredMigrations where !migrations.contains(migration) {
-                migrations.append(migration)
-            }
-            dict["CompletedPosterBundleIdentifierMigrations"] = migrations
-        }
-        guard let output = try? PropertyListSerialization.data(
-            fromPropertyList: dict,
-            format: .binary,
-            options: 0
-        ) else { return }
-        try? engine.writeFile(prefsFile.path, data: output)
+        return PosterInstallReport(ids: writtenIDs, ext: usedExt, written: writtenIDs.count)
     }
 
     // MARK: - Container discovery
@@ -224,21 +142,10 @@ enum PosterBoardInstaller {
             .appendingPathComponent("Application Support", isDirectory: true)
             .appendingPathComponent("PRBPosterExtensionDataStore", isDirectory: true)
         _ = try? engine.ensureAccess(to: base.path, writable: false)
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: base.path) else {
-            return "61"
+        if let names = try? FileManager.default.contentsOfDirectory(atPath: base.path) {
+            let numeric = names.compactMap { Int($0) }.sorted()
+            if let highest = numeric.last { return String(highest) }
         }
-        let numeric = names.compactMap { Int($0) }.sorted(by: >)
-        for value in numeric {
-            let extensions = base
-                .appendingPathComponent(String(value), isDirectory: true)
-                .appendingPathComponent("Extensions", isDirectory: true)
-            _ = try? engine.ensureAccess(to: extensions.path, writable: false)
-            var isDir: ObjCBool = false
-            if FileManager.default.fileExists(atPath: extensions.path, isDirectory: &isDir), isDir.boolValue {
-                return String(value)
-            }
-        }
-        if let highest = numeric.first { return String(highest) }
         return "61"
     }
 
@@ -262,61 +169,29 @@ enum PosterBoardInstaller {
         return collectionsLegacy
     }
 
-    /// Every Collections provider extension present on this device. PosterBoard
-    /// keeps the legacy WallpaperKit provider and the modern Posters provider
-    /// side by side on iOS 26.4+/27 and may enumerate either one, so the pack is
-    /// written into all of them (same as Samae's PosterBoard bridge, GPL-3.0).
-    private static func collectionsTargets(engine: Hotd0gCore, extensionsRoot: URL) -> [String] {
+    private static func collectionsTarget(engine: Hotd0gCore, extensionsRoot: URL) -> String {
         let fm = FileManager.default
-        _ = try? engine.ensureAccess(to: extensionsRoot.path, writable: false)
-        let names = (try? fm.contentsOfDirectory(atPath: extensionsRoot.path)) ?? []
-        var targets: [String] = []
-        for name in names where name.localizedCaseInsensitiveContains("CollectionsPoster") {
-            var isDir: ObjCBool = false
-            let path = extensionsRoot.appendingPathComponent(name, isDirectory: true).path
-            if fm.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue {
-                targets.append(name)
-            }
+        let legacyDir = extensionsRoot.appendingPathComponent(collectionsLegacy, isDirectory: true)
+        _ = try? engine.ensureAccess(to: legacyDir.path, writable: false)
+        let legacyInfo = legacyDir.appendingPathComponent("ProviderInfo.plist")
+        if fm.fileExists(atPath: legacyInfo.path) {
+            return collectionsLegacy
         }
-        let os = ProcessInfo.processInfo.operatingSystemVersion
-        let modernExpected = os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4)
-        let hasModern = targets.contains { $0.caseInsensitiveCompare(collectionsModern) == .orderedSame }
-        if targets.isEmpty || (modernExpected && !hasModern) {
-            let modernDir = extensionsRoot.appendingPathComponent(collectionsModern, isDirectory: true)
-            _ = try? engine.ensureAccess(to: modernDir.path, writable: true)
-            try? engine.createDirectory(modernDir.path)
-            if !hasModern { targets.append(collectionsModern) }
-        }
-        ensureModernProviderInfo(engine: engine, extensionsRoot: extensionsRoot, targets: targets)
-        return targets.sorted()
-    }
 
-    /// Makes sure the modern Posters provider has a ProviderInfo.plist, copying
-    /// the legacy provider's when one exists.
-    private static func ensureModernProviderInfo(engine: Hotd0gCore, extensionsRoot: URL, targets: [String]) {
-        guard targets.contains(where: { $0.caseInsensitiveCompare(collectionsModern) == .orderedSame }) else { return }
         let modernDir = extensionsRoot.appendingPathComponent(collectionsModern, isDirectory: true)
         _ = try? engine.ensureAccess(to: modernDir.path, writable: true)
         let modernInfo = modernDir.appendingPathComponent("ProviderInfo.plist")
-        guard !FileManager.default.fileExists(atPath: modernInfo.path) else { return }
-        let legacyInfo = extensionsRoot
-            .appendingPathComponent(collectionsLegacy, isDirectory: true)
-            .appendingPathComponent("ProviderInfo.plist")
-        if let data = try? engine.readFile(legacyInfo.path) {
-            try? engine.writeFile(modernInfo.path, data: data)
-        } else {
-            writeEmptyProviderInfoIfMissing(engine: engine, at: modernInfo)
+        if !fm.fileExists(atPath: modernInfo.path) {
+            if let data = try? engine.readFile(legacyInfo.path) {
+                try? engine.writeFile(modernInfo.path, data: data)
+            } else if let data = try? NSKeyedArchiver.archivedData(
+                withRootObject: [String: String](),
+                requiringSecureCoding: false
+            ) {
+                try? engine.writeFile(modernInfo.path, data: data)
+            }
         }
-    }
-
-    private static func writeEmptyProviderInfoIfMissing(engine: Hotd0gCore, at infoURL: URL) {
-        guard !FileManager.default.fileExists(atPath: infoURL.path) else { return }
-        if let data = try? NSKeyedArchiver.archivedData(
-            withRootObject: [String: String](),
-            requiringSecureCoding: false
-        ) {
-            try? engine.writeFile(infoURL.path, data: data)
-        }
+        return collectionsModern
     }
 
     // MARK: - Descriptor writing

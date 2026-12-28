@@ -30,7 +30,6 @@ struct ContentView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
-    @EnvironmentObject private var respring: RespringController
     @State private var tab: JellyTab = .home
     @State private var showSettings = false
     @State private var languageFlash = false
@@ -42,7 +41,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 ZStack {
                     if tab == .home {
-                        HomeView(settingsOpen: showSettings, onOpenSettings: openSettings)
+                        HomeView(tab: $tab, settingsOpen: showSettings, onOpenSettings: openSettings)
                             .transition(.opacity.combined(with: .scale(scale: 0.985)))
                     } else {
                         WallpapersView()
@@ -76,14 +75,12 @@ struct ContentView: View {
         .sheet(item: $store.installGuide) { guide in
             InstallGuideSheet(guide: guide)
                 .environmentObject(loc)
-                .environmentObject(respring)
         }
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView(onClose: { showSettings = false })
                 .environmentObject(loc)
                 .environmentObject(engine)
                 .environmentObject(store)
-                .environmentObject(respring)
         }
     }
 
@@ -178,5 +175,4 @@ struct ContentView: View {
         .environmentObject(Hotd0gEngine())
         .environmentObject(TendiesStore())
         .environmentObject(SubscriptionManager())
-        .environmentObject(RespringController())
 }

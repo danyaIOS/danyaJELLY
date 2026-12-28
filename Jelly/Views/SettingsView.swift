@@ -10,7 +10,6 @@ struct SettingsView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
-    @EnvironmentObject private var respring: RespringController
     let onClose: () -> Void
     @State private var logCopied = false
     @State private var showLanguagePicker = false
@@ -45,7 +44,6 @@ struct SettingsView: View {
         .sheet(item: $guideSheet) { guide in
             InstallGuideSheet(guide: guide)
                 .environmentObject(loc)
-                .environmentObject(respring)
         }
         .preferredColorScheme(.dark)
     }

@@ -11,7 +11,6 @@ struct JellyApp: App {
     @StateObject private var engine = Hotd0gEngine()
     @StateObject private var store = TendiesStore()
     @StateObject private var subscription = SubscriptionManager()
-    @StateObject private var respring = RespringController()
 
     var body: some Scene {
         WindowGroup {
@@ -29,7 +28,6 @@ struct JellyApp: App {
             .environmentObject(engine)
             .environmentObject(store)
             .environmentObject(subscription)
-            .environmentObject(respring)
             .onOpenURL { url in
                 guard url.isFileURL else { return }
                 store.importPacks(from: [url])

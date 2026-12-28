@@ -14,6 +14,7 @@ struct InstallGuideSheet: View {
     let guide: InstallGuide
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    @State private var openedPosterBoard = false
 
     var body: some View {
         ZStack {
@@ -71,13 +72,27 @@ struct InstallGuideSheet: View {
                     .padding(.bottom, 12)
                 }
 
-                Button {
-                    dismiss()
-                } label: {
-                    Text(loc.t("wallpaper_guide_done"))
+                VStack(spacing: 8) {
+                    Button {
+                        openedPosterBoard = true
+                        PosterBoardRefresh.openPosterBoard()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "square.stack.3d.up.fill")
+                            Text(loc.t("wallpaper_open_posterboard"))
+                        }
                         .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellySecondaryButtonStyle())
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(loc.t("wallpaper_guide_done"))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellyPrimaryButtonStyle())
                 }
-                .buttonStyle(JellyPrimaryButtonStyle())
                 .padding(.horizontal, 18)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
@@ -89,6 +104,14 @@ struct InstallGuideSheet: View {
                     )
                     .ignoresSafeArea(edges: .bottom)
                 )
+            }
+        }
+        .onDisappear {
+            // Right after an install the guide hands over to PosterBoard: opening
+            // it reloads the descriptor store, so the wallpaper shows up without a reboot.
+            guard guide.justInstalled, !openedPosterBoard else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                PosterBoardRefresh.openPosterBoard()
             }
         }
         .preferredColorScheme(.dark)

@@ -421,6 +421,7 @@ final class TendiesStore: ObservableObject {
     let vaultRoot: URL
     private let fm = FileManager.default
     private var indexURL: URL { vaultRoot.appendingPathComponent("index.json") }
+    private var previewCache: [String: UIImage] = [:]
 
     init() {
         let base = (try? fm.url(
@@ -458,11 +459,14 @@ final class TendiesStore: ObservableObject {
     }
 
     func previewImage(for pack: WallpaperPack) -> UIImage? {
+        if let cached = previewCache[pack.id] { return cached }
         guard let previewFile = pack.previewFile else { return nil }
         let url = vaultRoot
             .appendingPathComponent(pack.id, isDirectory: true)
             .appendingPathComponent(previewFile)
-        return UIImage(contentsOfFile: url.path)
+        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+        previewCache[pack.id] = image
+        return image
     }
 
     func importPacks(from urls: [URL]) {
@@ -501,6 +505,7 @@ final class TendiesStore: ObservableObject {
             if fm.fileExists(atPath: directory.path) {
                 try fm.removeItem(at: directory)
             }
+            previewCache.removeValue(forKey: pack.id)
             packs.removeAll { $0.id == pack.id }
             saveIndex()
         } catch {
@@ -553,17 +558,23 @@ final class TendiesStore: ObservableObject {
         )
     }
 
-    func presentGuide(loc: Localizer) {
+    /// Guide shown from Settings without touching the global sheet state.
+    func makeGuide(loc: Localizer) -> InstallGuide {
         if let pack = packs.first(where: { $0.isInstalled }) {
-            showGuide(for: pack)
-        } else {
-            installGuide = InstallGuide(
-                name: loc.t("wallpaper_guide_any_pack"),
-                descriptorCount: 0,
-                provider: "Collections",
-                ids: [],
+            return InstallGuide(
+                name: pack.name,
+                descriptorCount: pack.installedDescriptorIDs.count,
+                provider: pack.installedExt ?? "",
+                ids: pack.installedDescriptorIDs,
                 justInstalled: false
             )
         }
+        return InstallGuide(
+            name: loc.t("wallpaper_guide_any_pack"),
+            descriptorCount: 0,
+            provider: "Collections",
+            ids: [],
+            justInstalled: false
+        )
     }
 }

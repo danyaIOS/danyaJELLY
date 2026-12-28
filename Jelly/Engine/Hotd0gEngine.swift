@@ -60,6 +60,7 @@ final class Hotd0gCore: @unchecked Sendable {
 
     private let carrierDefaultsKey = "jelly.carrier.v1"
     private let carrierLabelKey = "jelly.carrier.label"
+    static let carrierChosenKey = "jelly.carrier.userChosen"
 
     private let lock = NSRecursiveLock()
     private var connected = false
@@ -249,6 +250,7 @@ final class Hotd0gCore: @unchecked Sendable {
             return (false, "no fpid")
         }
         UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
+        UserDefaults.standard.set(true, forKey: Hotd0gCore.carrierChosenKey)
         setCarrierLabelLocked(url.lastPathComponent)
         carrierPrepared = true
         carrierAvailable = true
@@ -550,6 +552,7 @@ final class Hotd0gEngine: ObservableObject {
     @Published private(set) var libraryOK = false
     @Published private(set) var containersOK = false
     @Published private(set) var carrierOK = false
+    @Published private(set) var carrierChosen = UserDefaults.standard.bool(forKey: Hotd0gCore.carrierChosenKey)
     @Published private(set) var carrierLabel: String?
     @Published private(set) var log: [String] = []
     @Published private(set) var lastErrorDetail: String?
@@ -612,6 +615,10 @@ final class Hotd0gEngine: ObservableObject {
             phase = .failed("simulator")
             return
         }
+        guard carrierChosen else {
+            phase = .failed("need_carrier")
+            return
+        }
         phase = .working
         let core = self.core
         Task {
@@ -629,6 +636,7 @@ final class Hotd0gEngine: ObservableObject {
             let result = await Task.detached(priority: .userInitiated) { core.adoptCarrier(url) }.value
             self.log = core.log
             if result.ok {
+                self.carrierChosen = true
                 self.phase = .idle
                 self.activate()
             } else {

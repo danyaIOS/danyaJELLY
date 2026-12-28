@@ -41,7 +41,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 ZStack {
                     if tab == .home {
-                        HomeView(tab: $tab, onOpenSettings: openSettings)
+                        HomeView(tab: $tab, settingsOpen: showSettings, onOpenSettings: openSettings)
                             .transition(.opacity.combined(with: .scale(scale: 0.985)))
                     } else {
                         WallpapersView()

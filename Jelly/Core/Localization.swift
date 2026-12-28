@@ -44,6 +44,25 @@ final class Localizer: ObservableObject {
         String(format: t(key), arguments: args)
     }
 
+    /// Human-readable message for an engine failure code, shared by Home and Settings.
+    func engineFailure(key: String?, detail: String?) -> String? {
+        guard let key = key else { return nil }
+        switch key {
+        case "simulator": return t("engine_simulator")
+        case "unsupported": return t("engine_unsupported")
+        case "no_carrier", "carrier": return t("engine_error_carrier")
+        case "need_carrier": return t("engine_error_need_carrier")
+        case "carrier_pick": return t("engine_carrier_pick_failed")
+        case "signing": return t("engine_error_signing")
+        case "siri": return t("engine_error_siri")
+        default:
+            if let detail = detail, !detail.isEmpty {
+                return "\(t("engine_error_prefix")): \(detail)"
+            }
+            return t("engine_error_prefix")
+        }
+    }
+
     // MARK: - Strings
 
     private static let ru: [String: String] = [
@@ -79,6 +98,7 @@ final class Localizer: ObservableObject {
         "engine_carrier_access": "Носитель Files",
         "engine_carrier_pick_failed": "Эта папка не подошла. Выберите папку в «На iPhone» (не iCloud Drive).",
         "engine_error_signing": "Служба «Быстрых команд» отклонила подключение (ошибка 4097): в подписи другой application-identifier. Подпишите IPA так, чтобы он совпадал с bundle id app.velvet2604.spinach9219, и переустановите приложение, либо перезагрузите iPhone.",
+        "engine_error_need_carrier": "Папка-носитель не выбрана. На вкладке «Главная» нажмите «Выбрать папку-носитель» и укажите папку в «На iPhone» — без неё движок не запустится.",
         "engine_carrier_none": "Не выбран",
         "engine_signing": "Подпись приложения",
         "settings_copy_log": "Скопировать журнал",
@@ -163,7 +183,8 @@ final class Localizer: ObservableObject {
         "subscribe_subtitle": "Чтобы пользоваться приложением, подпишись на наш Telegram-канал @jellyios.",
         "subscribe_button": "Подписаться на @jellyios",
         "subscribe_confirm": "Я подписался",
-        "subscribe_hint": "После подтверждения приложение больше не спросит об этом.",
+        "subscribe_hint": "После перехода в Telegram приложение откроется автоматически.",
+        "subscribe_waiting": "Открываем Jelly…",
         "subscribe_settings_title": "Telegram-канал",
         "subscribe_settings_subtitle": "Jelly IOS — новости и обновления",
         "settings_language_choose": "Выбрать",
@@ -189,7 +210,8 @@ final class Localizer: ObservableObject {
         "settings_engine_build": "Сборка",
         "settings_engine_identity": "Идентификатор процесса",
         "settings_engine_logs": "Последние записи",
-        "settings_logs_empty": "Записей пока нет"
+        "settings_logs_empty": "Записей пока нет",
+        "settings_footer_version": "Jelly · версия %@"
     ]
 
     private static let en: [String: String] = [
@@ -225,6 +247,7 @@ final class Localizer: ObservableObject {
         "engine_carrier_access": "Files carrier",
         "engine_carrier_pick_failed": "That folder did not work. Pick a folder under “On My iPhone” (not iCloud Drive).",
         "engine_error_signing": "The Shortcuts service refused the connection (error 4097): the signature carries a different application-identifier. Re-sign the IPA so it matches the bundle id app.velvet2604.spinach9219 and reinstall it, or reboot the iPhone.",
+        "engine_error_need_carrier": "No carrier folder selected. On the Home tab, tap “Choose carrier folder” and pick a folder under “On My iPhone” — the engine can't start without it.",
         "engine_carrier_none": "Not selected",
         "engine_signing": "App signature",
         "settings_copy_log": "Copy log",
@@ -309,7 +332,8 @@ final class Localizer: ObservableObject {
         "subscribe_subtitle": "To use the app, subscribe to our Telegram channel @jellyios.",
         "subscribe_button": "Subscribe to @jellyios",
         "subscribe_confirm": "I subscribed",
-        "subscribe_hint": "After confirming, the app won't ask again.",
+        "subscribe_hint": "After opening Telegram, the app unlocks automatically.",
+        "subscribe_waiting": "Opening Jelly…",
         "subscribe_settings_title": "Telegram channel",
         "subscribe_settings_subtitle": "Jelly IOS — news and updates",
         "settings_language_choose": "Choose",
@@ -335,6 +359,7 @@ final class Localizer: ObservableObject {
         "settings_engine_build": "Build",
         "settings_engine_identity": "Process identity",
         "settings_engine_logs": "Recent entries",
-        "settings_logs_empty": "No entries yet"
+        "settings_logs_empty": "No entries yet",
+        "settings_footer_version": "Jelly · version %@"
     ]
 }

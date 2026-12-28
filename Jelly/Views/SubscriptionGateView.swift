@@ -2,7 +2,8 @@
 //  SubscriptionGateView.swift
 //  Jelly
 //
-//  First-launch screen asking to subscribe to the @jellyios Telegram channel.
+//  First-launch screen: open the @jellyios Telegram channel, then the app
+//  unlocks on its own after 3 seconds.
 //
 
 import SwiftUI
@@ -13,7 +14,7 @@ struct SubscriptionGateView: View {
 
     var body: some View {
         ZStack {
-            JellyBackground()
+            JellyBackground(animated: false)
             VStack(spacing: 0) {
                 Spacer(minLength: 24)
                 VStack(spacing: 18) {
@@ -44,22 +45,22 @@ struct SubscriptionGateView: View {
                         }
                     }
                     .buttonStyle(JellyPrimaryButtonStyle())
-                    Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
-                            subscription.confirmSubscription()
+
+                    if subscription.openedTelegram {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(JellyPalette.lightGray)
+                            Text(loc.t("subscribe_waiting"))
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundColor(JellyPalette.brightGray)
                         }
-                    } label: {
-                        Text(loc.t("subscribe_confirm"))
-                            .frame(maxWidth: .infinity)
+                        .padding(.top, 2)
+                    } else {
+                        Text(loc.t("subscribe_hint"))
+                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                            .foregroundColor(JellyPalette.gray)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(JellySecondaryButtonStyle())
-                    .disabled(!subscription.openedTelegram)
-                    .opacity(subscription.openedTelegram ? 1 : 0.5)
-                    Text(loc.t("subscribe_hint"))
-                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                        .foregroundColor(JellyPalette.gray)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(22)
                 .jellyGlass(cornerRadius: 30)

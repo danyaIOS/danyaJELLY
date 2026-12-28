@@ -10,8 +10,10 @@ struct HomeView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @Binding var tab: JellyTab
+    let settingsOpen: Bool
     let onOpenSettings: () -> Void
     @State private var showCarrierPicker = false
+    @State private var gearRotation: Double = 0
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -25,6 +27,13 @@ struct HomeView: View {
             .padding(.bottom, 24)
         }
         .jellyReveal()
+        .onChange(of: settingsOpen) { open in
+            if !open {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) {
+                    gearRotation = 0
+                }
+            }
+        }
         .sheet(isPresented: $showCarrierPicker) {
             FolderPicker(onPick: { url in
                 engine.setCarrierFolder(url)
@@ -45,6 +54,9 @@ struct HomeView: View {
             }
             Spacer(minLength: 0)
             Button {
+                withAnimation(.easeInOut(duration: 0.6)) {
+                    gearRotation += 360
+                }
                 onOpenSettings()
             } label: {
                 ZStack {
@@ -55,6 +67,7 @@ struct HomeView: View {
                     Image(systemName: "gearshape.fill")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundColor(.black)
+                        .rotationEffect(.degrees(gearRotation))
                 }
             }
             .buttonStyle(.plain)
@@ -67,9 +80,9 @@ struct HomeView: View {
 
     private var engineColor: Color {
         switch engine.phase {
-        case .active: return JellyPalette.white
+        case .active: return JellyPalette.ok
         case .working: return JellyPalette.lightGray
-        case .failed: return JellyPalette.brightGray
+        case .failed: return JellyPalette.error
         case .idle: return JellyPalette.gray
         }
     }
@@ -84,20 +97,7 @@ struct HomeView: View {
     }
 
     private var failureMessage: String? {
-        guard let key = engine.failureKey else { return nil }
-        switch key {
-        case "simulator": return loc.t("engine_simulator")
-        case "unsupported": return loc.t("engine_unsupported")
-        case "no_carrier", "carrier": return loc.t("engine_error_carrier")
-        case "carrier_pick": return loc.t("engine_carrier_pick_failed")
-        case "signing": return loc.t("engine_error_signing")
-        case "siri": return loc.t("engine_error_siri")
-        default:
-            if let detail = engine.lastErrorDetail, !detail.isEmpty {
-                return "\(loc.t("engine_error_prefix")): \(detail)"
-            }
-            return "\(loc.t("engine_error_prefix"))"
-        }
+        loc.engineFailure(key: engine.failureKey, detail: engine.lastErrorDetail)
     }
 
     private var engineCard: some View {
@@ -132,21 +132,21 @@ struct HomeView: View {
                     InfoRow(label: loc.t("ios_version"), value: engine.osVersionText)
                     InfoRow(
                         label: loc.t("engine_carrier_access"),
-                        value: engine.carrierOK
+                        value: engine.carrierChosen
                             ? (engine.carrierLabel ?? loc.t("engine_granted"))
                             : loc.t("engine_carrier_none"),
-                        valueColor: engine.carrierOK ? engineColor : Color.white.opacity(0.75)
+                        valueColor: engine.carrierChosen ? JellyPalette.ok : Color.white.opacity(0.75)
                     )
                     if engine.isActive {
                         InfoRow(
                             label: loc.t("engine_library_access"),
                             value: loc.t(engine.libraryOK ? "engine_granted" : "engine_denied"),
-                            valueColor: engine.libraryOK ? engineColor : JellyPalette.gray
+                            valueColor: engine.libraryOK ? JellyPalette.ok : JellyPalette.error
                         )
                         InfoRow(
                             label: loc.t("engine_containers_access"),
                             value: loc.t(engine.containersOK ? "engine_granted" : "engine_denied"),
-                            valueColor: engine.containersOK ? engineColor : JellyPalette.gray
+                            valueColor: engine.containersOK ? JellyPalette.ok : JellyPalette.error
                         )
                     }
                 }
@@ -154,7 +154,7 @@ struct HomeView: View {
                 if let failureMessage {
                     Text(failureMessage)
                         .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundColor(JellyPalette.lightGray)
+                        .foregroundColor(JellyPalette.error)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 

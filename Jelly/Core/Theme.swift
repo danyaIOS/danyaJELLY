@@ -16,6 +16,8 @@ enum JellyPalette {
     static let brightGray = Color(red: 0.62, green: 0.62, blue: 0.65)
     static let lightGray = Color(red: 0.82, green: 0.82, blue: 0.84)
     static let white = Color.white
+    static let ok = Color(red: 0.24, green: 0.82, blue: 0.45)
+    static let error = Color(red: 0.96, green: 0.36, blue: 0.36)
 
     static let gradient = LinearGradient(
         colors: [white, brightGray, gray],
@@ -35,6 +37,9 @@ enum JellyPalette {
 }
 
 struct JellyBackground: View {
+    /// Animated only where it is the main screen backdrop: full-screen sheets and
+    /// Settings use the static variant so Liquid Glass cards stop re-blurring every frame.
+    var animated: Bool = true
     @State private var animate = false
 
     var body: some View {
@@ -45,50 +50,69 @@ struct JellyBackground: View {
                 LinearGradient(
                     colors: [
                         JellyPalette.black,
-                        Color(red: 0.07, green: 0.07, blue: 0.08),
+                        Color(red: 0.075, green: 0.075, blue: 0.085),
                         JellyPalette.black
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
-                Circle()
-                    .fill(Color.white.opacity(0.08))
-                    .frame(width: w * 1.15, height: w * 1.15)
-                    .blur(radius: 95)
-                    .offset(x: animate ? -w * 0.28 : -w * 0.05, y: animate ? -h * 0.28 : -h * 0.36)
-                Circle()
-                    .fill(JellyPalette.brightGray.opacity(0.10))
-                    .frame(width: w * 1.0, height: w * 1.0)
-                    .blur(radius: 100)
-                    .offset(x: animate ? w * 0.30 : w * 0.12, y: animate ? -h * 0.12 : -h * 0.02)
-                Circle()
-                    .fill(JellyPalette.gray.opacity(0.14))
-                    .frame(width: w * 1.1, height: w * 1.1)
-                    .blur(radius: 105)
-                    .offset(x: animate ? -w * 0.24 : w * 0.18, y: animate ? h * 0.26 : h * 0.34)
+                // Lightweight radial glows (no blur passes, cheap to animate).
+                Rectangle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color.white.opacity(0.10), Color.clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: w * 0.7
+                        )
+                    )
+                    .frame(width: w * 1.5, height: w * 1.5)
+                    .offset(x: animate ? -w * 0.30 : -w * 0.06, y: animate ? -h * 0.30 : -h * 0.38)
+                Rectangle()
+                    .fill(
+                        RadialGradient(
+                            colors: [JellyPalette.brightGray.opacity(0.14), Color.clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: w * 0.62
+                        )
+                    )
+                    .frame(width: w * 1.4, height: w * 1.4)
+                    .offset(x: animate ? w * 0.30 : w * 0.14, y: animate ? -h * 0.12 : -h * 0.02)
+                Rectangle()
+                    .fill(
+                        RadialGradient(
+                            colors: [JellyPalette.gray.opacity(0.26), Color.clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: w * 0.7
+                        )
+                    )
+                    .frame(width: w * 1.5, height: w * 1.5)
+                    .offset(x: animate ? -w * 0.26 : w * 0.18, y: animate ? h * 0.28 : h * 0.38)
 
                 jellySheet(
-                    width: w * 1.35,
+                    width: w * 1.3,
                     height: h * 0.46,
                     top: Color.white.opacity(0.10),
                     bottom: JellyPalette.gray.opacity(0.14),
                     rotation: -16,
-                    highlightOffset: CGSize(width: -w * 0.22, height: -h * 0.12)
+                    highlightOffset: CGSize(width: -w * 0.20, height: -h * 0.12)
                 )
-                .offset(x: animate ? -w * 0.10 : w * 0.06, y: animate ? h * 0.18 : h * 0.23)
+                .offset(x: animate ? -w * 0.12 : w * 0.08, y: animate ? h * 0.20 : h * 0.26)
 
                 jellySheet(
-                    width: w * 1.25,
+                    width: w * 1.2,
                     height: h * 0.44,
-                    top: JellyPalette.brightGray.opacity(0.10),
-                    bottom: JellyPalette.darkGray.opacity(0.45),
+                    top: JellyPalette.brightGray.opacity(0.12),
+                    bottom: JellyPalette.darkGray.opacity(0.4),
                     rotation: 14,
-                    highlightOffset: CGSize(width: w * 0.20, height: -h * 0.10)
+                    highlightOffset: CGSize(width: w * 0.18, height: -h * 0.10)
                 )
-                .offset(x: animate ? w * 0.12 : -w * 0.06, y: animate ? -h * 0.28 : -h * 0.22)
+                .offset(x: animate ? w * 0.14 : -w * 0.08, y: animate ? -h * 0.30 : -h * 0.24)
 
-                ForEach(0..<10, id: \.self) { index in
+                ForEach(0..<9, id: \.self) { index in
                     bubble(index: index, width: w, height: h)
                 }
             }
@@ -97,8 +121,8 @@ struct JellyBackground: View {
         }
         .ignoresSafeArea()
         .onAppear {
-            guard !UIAccessibility.isReduceMotionEnabled else { return }
-            withAnimation(.easeInOut(duration: 11).repeatForever(autoreverses: true)) {
+            guard animated, !UIAccessibility.isReduceMotionEnabled else { return }
+            withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
                 animate = true
             }
         }
@@ -135,13 +159,17 @@ struct JellyBackground: View {
             )
             .overlay(
                 Capsule()
-                    .fill(Color.white.opacity(0.10))
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.16), Color.white.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                     .frame(width: width * 0.34, height: height * 0.12)
-                    .blur(radius: 7)
                     .offset(highlightOffset)
             )
             .rotationEffect(.degrees(rotation))
-            .blur(radius: 2)
     }
 
     private func bubble(index: Int, width: CGFloat, height: CGFloat) -> some View {
@@ -150,20 +178,24 @@ struct JellyBackground: View {
         let y = CGFloat((cos(seed * 1.7) + 1) / 2) * height
         let size = CGFloat(8 + (index * 7) % 18)
         return Circle()
-            .fill(Color.white.opacity(0.03))
+            .fill(Color.white.opacity(0.035))
             .frame(width: size, height: size)
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.17), lineWidth: 1))
             .overlay(
                 Circle()
-                    .fill(Color.white.opacity(0.22))
+                    .fill(Color.white.opacity(0.24))
                     .frame(width: size * 0.28, height: size * 0.28)
                     .offset(x: -size * 0.18, y: -size * 0.18)
             )
-            .position(x: x, y: y + (animate ? CGFloat(-22 - (index % 3) * 10) : 12))
+            // Static placement; motion is a transform-only offset so no layout runs per frame.
+            .position(x: x, y: y)
+            .offset(y: animate ? CGFloat(-30 - (index % 3) * 12) : 14)
             .animation(
-                .easeInOut(duration: 7 + Double(index % 4))
-                    .repeatForever(autoreverses: true)
-                    .delay(Double(index) * 0.25),
+                animated
+                    ? .easeInOut(duration: 4.4 + Double(index % 3) * 0.9)
+                        .repeatForever(autoreverses: true)
+                        .delay(Double(index % 4) * 0.2)
+                    : nil,
                 value: animate
             )
     }
@@ -211,22 +243,25 @@ extension View {
         }
     }
 
-    /// Applies the Jelly glass surface: Liquid Glass on iOS 26+, ultra-thin material below.
+    /// Applies the Jelly glass surface: Liquid Glass on iOS 26+, cheap solid gradient below.
     @ViewBuilder
     func jellyGlass(cornerRadius: CGFloat = 28, tint: Color? = nil) -> some View {
         if #available(iOS 26.0, *) {
             self.glassEffect(
-                .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.35)).interactive(),
+                .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.35)),
                 in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             )
         } else {
             self
                 .background(
-                    .ultraThinMaterial,
-                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                )
-                .background(
-                    JellyPalette.darkGray.opacity(0.55),
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.13, green: 0.13, blue: 0.14).opacity(0.94),
+                            Color(red: 0.07, green: 0.07, blue: 0.08).opacity(0.94)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 )
                 .overlay(
@@ -240,7 +275,7 @@ extension View {
                             lineWidth: 1
                         )
                 )
-                .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 10)
+                .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 10)
         }
     }
 }

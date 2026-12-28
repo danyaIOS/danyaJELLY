@@ -13,6 +13,7 @@ struct SettingsView: View {
     let onClose: () -> Void
     @State private var logCopied = false
     @State private var showLanguagePicker = false
+    @State private var guideSheet: InstallGuide?
     @State private var siriStatusKey: String = ShortcutsAccess.currentKey
 
     private var appVersion: String {
@@ -23,7 +24,7 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            JellyBackground()
+            JellyBackground(animated: false)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     header
@@ -33,13 +34,27 @@ struct SettingsView: View {
                     diagnosticsCard
                     shortcutsCard
                     aboutCard
+                    footer
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 10)
                 .padding(.bottom, 24)
             }
         }
+        .sheet(item: $guideSheet) { guide in
+            InstallGuideSheet(guide: guide)
+                .environmentObject(loc)
+                .jellySheetDetents()
+        }
         .preferredColorScheme(.dark)
+    }
+
+    private var footer: some View {
+        Text(loc.f("settings_footer_version", appVersion))
+            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            .foregroundColor(JellyPalette.gray)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
     }
 
     private var header: some View {
@@ -122,7 +137,7 @@ struct SettingsView: View {
 
     private var guideCard: some View {
         Button {
-            store.presentGuide(loc: loc)
+            guideSheet = store.makeGuide(loc: loc)
         } label: {
             GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 16) {
                 HStack(spacing: 14) {
@@ -194,9 +209,9 @@ struct SettingsView: View {
 
     private var engineColor: Color {
         switch engine.phase {
-        case .active: return JellyPalette.white
+        case .active: return JellyPalette.ok
         case .working: return JellyPalette.lightGray
-        case .failed: return JellyPalette.brightGray
+        case .failed: return JellyPalette.error
         case .idle: return JellyPalette.gray
         }
     }
@@ -221,18 +236,28 @@ struct SettingsView: View {
                     diagRow(loc.t("settings_engine_ios"), engine.osVersionText)
                     diagRow(
                         loc.t("engine_library_access"),
-                        loc.t(engine.libraryOK ? "engine_granted" : "engine_denied")
+                        loc.t(engine.libraryOK ? "engine_granted" : "engine_denied"),
+                        color: engine.libraryOK ? JellyPalette.ok : JellyPalette.error
                     )
                     diagRow(
                         loc.t("engine_containers_access"),
-                        loc.t(engine.containersOK ? "engine_granted" : "engine_denied")
+                        loc.t(engine.containersOK ? "engine_granted" : "engine_denied"),
+                        color: engine.containersOK ? JellyPalette.ok : JellyPalette.error
                     )
                     diagRow(
                         loc.t("engine_carrier_access"),
-                        engine.carrierOK
+                        engine.carrierChosen
                             ? (engine.carrierLabel ?? loc.t("engine_granted"))
-                            : loc.t("engine_carrier_none")
+                            : loc.t("engine_carrier_none"),
+                        color: engine.carrierChosen ? JellyPalette.ok : JellyPalette.brightGray
                     )
+                }
+
+                if let failure = loc.engineFailure(key: engine.failureKey, detail: engine.lastErrorDetail) {
+                    Text(failure)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(JellyPalette.error)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let summary = engine.identity["summary"], !summary.isEmpty {
@@ -362,7 +387,7 @@ struct SettingsView: View {
         }
     }
 
-    private func diagRow(_ label: String, _ value: String) -> some View {
+    private func diagRow(_ label: String, _ value: String, color: Color = .white) -> some View {
         HStack(spacing: 8) {
             Text(label)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
@@ -370,7 +395,7 @@ struct SettingsView: View {
             Spacer(minLength: 8)
             Text(value)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundColor(.white)
+                .foregroundColor(color)
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)

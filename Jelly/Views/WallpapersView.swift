@@ -12,7 +12,8 @@ struct WallpapersView: View {
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
     @State private var showImporter = false
-    @State private var pendingDelete: WallpaperPack?
+    @State private var deleteConfirmID: String?
+    @State private var previewPack: WallpaperPack?
 
     private let gridColumns = [
         GridItem(.flexible(), spacing: 12),
@@ -60,25 +61,19 @@ struct WallpapersView: View {
                 )
             }
         }
-        .confirmationDialog(
-            loc.t("wallpaper_delete_title"),
-            isPresented: Binding(
-                get: { pendingDelete != nil },
-                set: { if !$0 { pendingDelete = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(loc.t("common_delete"), role: .destructive) {
-                if let pack = pendingDelete {
-                    store.delete(pack)
-                }
-                pendingDelete = nil
-            }
-            Button(loc.t("common_cancel"), role: .cancel) {
-                pendingDelete = nil
-            }
-        } message: {
-            Text(loc.t("wallpaper_delete_message"))
+        .fullScreenCover(item: $previewPack) { pack in
+            WallpaperPreviewScreen(
+                pack: pack,
+                isInstalling: store.installingPackID == pack.id,
+                onInstall: {
+                    store.install(pack, engine: engine)
+                    previewPack = nil
+                },
+                onClose: { previewPack = nil }
+            )
+            .environmentObject(loc)
+            .environmentObject(store)
+            .modifier(ClearCoverBackground())
         }
     }
 
@@ -152,17 +147,12 @@ struct WallpapersView: View {
 
     // MARK: - Library tile
 
+    /// Strict 9:16 tile: the artwork is always exactly 9:16 and the picture is
+    /// cropped (never stretched) to fill it. Tap opens the preview; long press
+    /// reveals the delete button right on this tile.
     private func wallpaperTile(_ pack: WallpaperPack) -> some View {
-        VStack(spacing: 8) {
-            tileArtwork(pack)
-            installButton(pack)
-        }
-    }
-
-    /// Strict 9:16 artwork: the tile is always exactly 9:16 no matter the image
-    /// size, and the picture is cropped (never stretched) to fill it.
-    private func tileArtwork(_ pack: WallpaperPack) -> some View {
-        Color.clear
+        let isDeleting = deleteConfirmID == pack.id
+        return Color.clear
             .aspectRatio(9.0 / 16.0, contentMode: .fit)
             .overlay {
                 GeometryReader { geo in
@@ -203,7 +193,7 @@ struct WallpapersView: View {
                     .padding(10)
             }
             .overlay(alignment: .topTrailing) {
-                if pack.isInstalled {
+                if pack.isInstalled && !isDeleting {
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .heavy))
                         .foregroundColor(.black)
@@ -213,52 +203,71 @@ struct WallpapersView: View {
                         .padding(8)
                 }
             }
+            .overlay {
+                if isDeleting {
+                    deleteOverlay(pack)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                    .strokeBorder(
+                        isDeleting ? JellyPalette.error.opacity(0.85) : Color.white.opacity(0.22),
+                        lineWidth: isDeleting ? 2 : 1
+                    )
             )
             .shadow(color: Color.black.opacity(0.4), radius: 10, x: 0, y: 6)
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onTapGesture {
+                guard !isDeleting else { return }
+                previewPack = pack
+            }
             .onLongPressGesture(minimumDuration: 0.45) {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                pendingDelete = pack
-            }
-    }
-
-    private func installButton(_ pack: WallpaperPack) -> some View {
-        Button {
-            store.install(pack, engine: engine)
-        } label: {
-            HStack(spacing: 6) {
-                if store.installingPackID == pack.id {
-                    ProgressView().tint(.black)
-                    Text(loc.t("wallpaper_applying"))
-                } else {
-                    Image(systemName: "square.and.arrow.down.fill")
-                    Text(loc.t("wallpaper_apply"))
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    deleteConfirmID = pack.id
                 }
             }
-            .font(.system(size: 12.5, weight: .bold, design: .rounded))
-            .foregroundColor(.black)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity)
-            .frame(height: 34)
-            .background(
-                LinearGradient(
-                    colors: pack.isInstalled
-                        ? [JellyPalette.lightGray, JellyPalette.brightGray]
-                        : [JellyPalette.white, JellyPalette.lightGray],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                in: Capsule()
-            )
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+            .animation(.easeInOut(duration: 0.18), value: isDeleting)
+    }
+
+    private func deleteOverlay(_ pack: WallpaperPack) -> some View {
+        ZStack {
+            Color.black.opacity(0.6)
+            VStack(spacing: 8) {
+                Button {
+                    store.delete(pack)
+                    deleteConfirmID = nil
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(loc.t("common_delete"))
+                    }
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 16)
+                    .background(JellyPalette.error.opacity(0.95), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        deleteConfirmID = nil
+                    }
+                } label: {
+                    Text(loc.t("common_cancel"))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.8))
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 10)
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(store.installingPackID != nil)
     }
 
     private var noteFooter: some View {
@@ -268,5 +277,17 @@ struct WallpapersView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.top, 4)
+    }
+}
+
+/// Lets the preview cover's dimmed background show the screen behind it.
+private struct ClearCoverBackground: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) {
+            content.presentationBackground(.clear)
+        } else {
+            content
+        }
     }
 }

@@ -116,7 +116,12 @@ enum TendiesInspector {
     static func findDescriptors(in root: URL) -> [TendiesDescriptorGroup] {
         let fm = FileManager.default
         var result: [String: [URL]] = [:]
-        let start = unwrap(root)
+        // Never unwrap past the descriptor itself: scan from the archive root
+        // and also check the root itself, since the enumerator only yields descendants.
+        let start = root
+        if isDescriptorFolder(start) || hasVersionsFolder(start) {
+            return [TendiesDescriptorGroup(ext: extensionHint(for: start), folders: [start])]
+        }
         let top = ((try? fm.contentsOfDirectory(at: start, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? [])
             .filter { !isJunk($0) }
 

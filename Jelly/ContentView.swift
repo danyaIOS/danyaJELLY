@@ -34,21 +34,21 @@ struct ContentView: View {
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
     @State private var tab: JellyTab = .home
+    @Namespace private var tabPill
 
     var body: some View {
         ZStack {
             JellyBackground()
             VStack(spacing: 0) {
-                Group {
-                    switch tab {
-                    case .home:
-                        HomeView(tab: $tab)
-                    case .wallpapers:
-                        WallpapersView()
-                    case .settings:
-                        SettingsView()
-                    }
+                TabView(selection: $tab) {
+                    HomeView(tab: $tab)
+                        .tag(JellyTab.home)
+                    WallpapersView()
+                        .tag(JellyTab.wallpapers)
+                    SettingsView()
+                        .tag(JellyTab.settings)
                 }
+                .tabViewStyle(.page(indexDisplayMode: .never))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 tabBar
                     .padding(.horizontal, 20)
@@ -66,13 +66,14 @@ struct ContentView: View {
         HStack(spacing: 4) {
             ForEach(JellyTab.allCases) { item in
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    withAnimation(.spring(response: 0.48, dampingFraction: 0.76, blendDuration: 0.2)) {
                         tab = item
                     }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: item.icon)
                             .font(.system(size: 19, weight: .semibold))
+                            .scaleEffect(tab == item ? 1.08 : 1)
                         Text(loc.t(item.titleKey))
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .lineLimit(1)
@@ -81,10 +82,26 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
                     .background(
-                        Group {
+                        ZStack {
                             if tab == item {
-                                Capsule().fill(JellyPalette.buttonGradient)
-                                    .shadow(color: JellyPalette.sky.opacity(0.45), radius: 10, x: 0, y: 4)
+                                Capsule()
+                                    .fill(JellyPalette.buttonGradient)
+                                    .overlay(
+                                        Capsule().fill(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color.white.opacity(0.42),
+                                                    Color.clear,
+                                                    Color.white.opacity(0.14)
+                                                ],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                    )
+                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.3), lineWidth: 1))
+                                    .shadow(color: JellyPalette.sky.opacity(0.5), radius: 12, x: 0, y: 4)
+                                    .matchedGeometryEffect(id: "jellyTabPill", in: tabPill)
                             }
                         }
                     )
@@ -94,6 +111,7 @@ struct ContentView: View {
         }
         .padding(6)
         .jellyGlass(cornerRadius: 32)
+        .animation(.spring(response: 0.46, dampingFraction: 0.78), value: tab)
     }
 
     private func makeAlert(_ alert: StoreAlert) -> Alert {

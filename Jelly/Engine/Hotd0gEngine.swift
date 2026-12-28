@@ -214,25 +214,38 @@ final class Hotd0gCore: @unchecked Sendable {
         defer { lock.unlock() }
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        var bookmark = try? url.bookmarkData(
-            options: [],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )
-        if bookmark == nil {
-            bookmark = try? url.bookmarkData(
-                options: [.minimalBookmark],
+
+        var bookmark: Data?
+        var bookmarkError = "unknown error"
+        do {
+            bookmark = try url.bookmarkData(
+                options: [],
                 includingResourceValuesForKeys: nil,
                 relativeTo: nil
             )
+        } catch {
+            bookmarkError = error.localizedDescription
+        }
+        if bookmark == nil {
+            do {
+                bookmark = try url.bookmarkData(
+                    options: [.minimalBookmark],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+            } catch {
+                bookmarkError = error.localizedDescription
+            }
         }
         guard let data = bookmark else {
-            return (false, "bookmark failed")
+            note("carrier pick failed for \(url.path): bookmark - \(bookmarkError)")
+            return (false, "bookmark failed: \(bookmarkError)")
         }
         hd_set_carrier(data)
         let status = dictionary(hd_carrier_status())
         guard flag(status, "hasFpid") else {
             hd_set_carrier(nil)
+            note("carrier pick failed for \(url.path): no FileProvider identifier in bookmark")
             return (false, "no fpid")
         }
         UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
@@ -614,6 +627,7 @@ final class Hotd0gEngine: ObservableObject {
         let core = self.core
         Task {
             let result = await Task.detached(priority: .userInitiated) { core.adoptCarrier(url) }.value
+            self.log = core.log
             if result.ok {
                 self.phase = .idle
                 self.activate()

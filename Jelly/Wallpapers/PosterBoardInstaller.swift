@@ -66,8 +66,9 @@ enum PosterBoardInstaller {
         }
         TendiesInspector.purgeJunk(in: temp)
 
-        let descriptors = TendiesInspector.findDescriptors(in: temp)
-        guard !descriptors.isEmpty else { throw PosterInstallError.noDescriptors }
+        let groups = TendiesInspector.findDescriptors(in: temp)
+        let descriptorTotal = groups.reduce(0) { $0 + $1.folders.count }
+        guard descriptorTotal > 0 else { throw PosterInstallError.noDescriptors }
 
         let container = try findContainer(engine: engine)
         let version = extensionVersion(engine: engine, container: container)
@@ -80,29 +81,28 @@ enum PosterBoardInstaller {
 
         var writtenIDs: [String] = []
         var usedExt: String?
-        for descriptor in descriptors {
-            let detected = providerExtension(for: descriptor)
-            let targetExt: String
-            if detected == collectionsLegacy {
-                targetExt = collectionsTarget(engine: engine, extensionsRoot: extensionsRoot)
-            } else {
-                targetExt = detected
+        for group in groups {
+            let isCollections = group.ext == collectionsLegacy || group.ext == collectionsModern
+            let targetExt = isCollections
+                ? collectionsTarget(engine: engine, extensionsRoot: extensionsRoot)
+                : group.ext
+            for descriptor in group.folders {
+                let name = stableDescriptorName(for: descriptor)
+                if targetExt != mercuryExt {
+                    randomizeIdentifier(in: descriptor)
+                }
+                let descriptorsDirectory = extensionsRoot
+                    .appendingPathComponent(targetExt, isDirectory: true)
+                    .appendingPathComponent("descriptors", isDirectory: true)
+                let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
+                try engine.createDirectory(descriptorsDirectory.path)
+                if engine.itemExists(destination.path) {
+                    try? engine.removeItem(destination.path)
+                }
+                try writeTree(from: descriptor, to: destination, engine: engine)
+                writtenIDs.append(name)
+                usedExt = targetExt
             }
-            let name = stableDescriptorName(for: descriptor)
-            if detected != mercuryExt {
-                randomizeIdentifier(in: descriptor)
-            }
-            let descriptorsDirectory = extensionsRoot
-                .appendingPathComponent(targetExt, isDirectory: true)
-                .appendingPathComponent("descriptors", isDirectory: true)
-            let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
-            try engine.createDirectory(descriptorsDirectory.path)
-            if engine.itemExists(destination.path) {
-                try? engine.removeItem(destination.path)
-            }
-            try writeTree(from: descriptor, to: destination, engine: engine)
-            writtenIDs.append(name)
-            usedExt = targetExt
         }
         return PosterInstallReport(ids: writtenIDs, ext: usedExt, written: writtenIDs.count)
     }

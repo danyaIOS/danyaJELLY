@@ -51,8 +51,17 @@ struct StoreAlert: Identifiable {
     let detail: String?
 }
 
+struct TendiesDescriptorGroup {
+    let ext: String
+    let folders: [URL]
+}
+
 enum TendiesInspector {
     static let descriptorMarkerName = "com.apple.posterkit.provider.descriptor.identifier"
+    static let collectionsExt = "com.apple.WallpaperKit.CollectionsPoster"
+    static let collectionsModernExt = "com.apple.Posters.CollectionsPosterApp"
+    static let photosExt = "com.apple.PhotosUIPrivate.PhotosPosterProvider"
+    static let mercuryExt = "com.apple.MercuryPoster"
     private static let junkNames: Set<String> = [
         ".ds_store", "__macosx", ".localized", "thumbs.db", "desktop.ini",
         ".spotlight-v100", ".trashes", ".fseventsd", ".apdisk"
@@ -101,22 +110,113 @@ enum TendiesInspector {
         FileManager.default.fileExists(atPath: url.appendingPathComponent(descriptorMarkerName).path)
     }
 
-    static func findDescriptors(in root: URL) -> [URL] {
+    static func findDescriptors(in root: URL) -> [TendiesDescriptorGroup] {
+        let fm = FileManager.default
+        var result: [String: [URL]] = [:]
         let start = unwrap(root)
-        var result: [URL] = []
-        guard let walker = FileManager.default.enumerator(
+        let top = ((try? fm.contentsOfDirectory(at: start, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? [])
+            .filter { !isJunk($0) }
+
+        // 1. Packs that ship a full "container" tree.
+        if let container = top.first(where: { $0.lastPathComponent.lowercased() == "container" }),
+           isDirectory(container) {
+            let extDir = extensionsRoot(container: container)
+            if fm.fileExists(atPath: extDir.path) {
+                for ext in (try? fm.contentsOfDirectory(at: extDir, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
+                where !isJunk(ext) && isDirectory(ext) {
+                    let descriptors = ext.appendingPathComponent("descriptors")
+                    if fm.fileExists(atPath: descriptors.path) {
+                        result[ext.lastPathComponent, default: []].append(contentsOf: descriptorFolders(in: descriptors))
+                    }
+                }
+                if !result.isEmpty { return groups(from: result) }
+            }
+        }
+
+        // 2. Packs that ship bare descriptor folders by well-known name.
+        for dir in top where isDirectory(dir) {
+            switch dir.lastPathComponent.lowercased() {
+            case "video-descriptor", "video-descriptors":
+                result[photosExt, default: []].append(contentsOf: descriptorFolders(in: dir))
+            case "mercury", "mercury-descriptor", "mercury-descriptors":
+                result[mercuryExt, default: []].append(contentsOf: descriptorFolders(in: dir))
+            case "descriptor", "descriptors", "ordered-descriptor", "ordered-descriptors":
+                result[collectionsExt, default: []].append(contentsOf: descriptorFolders(in: dir))
+            default:
+                continue
+            }
+        }
+        if !result.isEmpty { return groups(from: result) }
+
+        // 3. Fallback: walk the tree looking for descriptor markers or named folders.
+        if let walker = fm.enumerator(
             at: start,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
-        for case let item as URL in walker {
-            guard !isJunk(item), isDirectory(item) else { continue }
-            if isDescriptorFolder(item) {
-                result.append(item)
-                walker.skipDescendants()
+        ) {
+            for case let dir as URL in walker {
+                guard !isJunk(dir), isDirectory(dir) else { continue }
+                let lower = dir.lastPathComponent.lowercased()
+                if lower == "descriptor" || lower == "descriptors" ||
+                    lower == "ordered-descriptor" || lower == "ordered-descriptors" ||
+                    lower == "video-descriptor" || lower == "video-descriptors" ||
+                    lower == "mercury" || lower == "mercury-descriptor" || lower == "mercury-descriptors" {
+                    let ext: String
+                    if lower.hasPrefix("video") {
+                        ext = photosExt
+                    } else if lower.hasPrefix("mercury") {
+                        ext = mercuryExt
+                    } else {
+                        ext = collectionsExt
+                    }
+                    result[ext, default: []].append(contentsOf: descriptorFolders(in: dir))
+                    walker.skipDescendants()
+                } else if isDescriptorFolder(dir) {
+                    result[extensionForDescriptor(dir), default: []].append(dir)
+                    walker.skipDescendants()
+                }
             }
         }
-        return result
+        return groups(from: result)
+    }
+
+    private static func groups(from dictionary: [String: [URL]]) -> [TendiesDescriptorGroup] {
+        dictionary
+            .filter { !$0.value.isEmpty }
+            .map { TendiesDescriptorGroup(ext: $0.key, folders: $0.value) }
+            .sorted { $0.ext < $1.ext }
+    }
+
+    private static func descriptorFolders(in dir: URL) -> [URL] {
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? [])
+            .filter { !isJunk($0) && isDirectory($0) }
+    }
+
+    private static func extensionsRoot(container: URL) -> URL {
+        let fm = FileManager.default
+        let support = container.appendingPathComponent("Library/Application Support/PRBPosterExtensionDataStore")
+        if let versions = try? fm.contentsOfDirectory(at: support, includingPropertiesForKeys: nil, options: []) {
+            for version in versions {
+                let extensions = version.appendingPathComponent("Extensions")
+                if fm.fileExists(atPath: extensions.path) { return extensions }
+            }
+        }
+        return support.appendingPathComponent("61/Extensions")
+    }
+
+    private static func extensionForDescriptor(_ dir: URL) -> String {
+        let components = dir.pathComponents
+        if let index = components.firstIndex(where: { $0.lowercased() == "extensions" }),
+           index + 1 < components.count {
+            let ext = components[index + 1]
+            if ext.hasPrefix("com.apple.") { return ext }
+        }
+        let lower = dir.lastPathComponent.lowercased()
+        let path = dir.path.lowercased()
+        if lower.hasPrefix("video") || path.contains("photosposter") { return photosExt }
+        if lower.hasPrefix("mercury") || path.contains("mercury") { return mercuryExt }
+        return collectionsExt
     }
 
     /// Builds a JPEG thumbnail from the best-looking image inside a pack.
@@ -200,8 +300,9 @@ enum TendiesImporter {
             }
             TendiesInspector.purgeJunk(in: unpacked)
 
-            let descriptors = TendiesInspector.findDescriptors(in: unpacked)
-            guard !descriptors.isEmpty else {
+            let groups = TendiesInspector.findDescriptors(in: unpacked)
+            let descriptorCount = groups.reduce(0) { $0 + $1.folders.count }
+            guard descriptorCount > 0 else {
                 throw TendiesError.noDescriptors
             }
 
@@ -218,7 +319,7 @@ enum TendiesImporter {
                 name: baseName.isEmpty ? "Wallpaper" : baseName,
                 fileName: storedName,
                 importedAt: Date(),
-                descriptorCount: descriptors.count,
+                descriptorCount: descriptorCount,
                 previewFile: previewName,
                 installedDescriptorIDs: [],
                 installedExt: nil,

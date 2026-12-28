@@ -25,23 +25,11 @@ struct HomeView: View {
             .padding(.top, 10)
             .padding(.bottom, 24)
         }
-        .fileImporter(
-            isPresented: $showCarrierPicker,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                if let url = urls.first {
-                    engine.setCarrierFolder(url)
-                }
-            case .failure:
-                store.alert = StoreAlert(
-                    titleKey: "engine_choose_carrier",
-                    messageKey: "engine_carrier_pick_failed",
-                    detail: nil
-                )
-            }
+        .sheet(isPresented: $showCarrierPicker) {
+            FolderPicker(onPick: { url in
+                engine.setCarrierFolder(url)
+            })
+            .ignoresSafeArea()
         }
     }
 

@@ -14,6 +14,7 @@ struct InstallGuideSheet: View {
     @EnvironmentObject private var loc: Localizer
     let guide: InstallGuide
     @Environment(\.dismiss) private var dismiss
+    @State private var cancelledRefresh = false
 
     var body: some View {
         ZStack {
@@ -22,6 +23,9 @@ struct InstallGuideSheet: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 9) {
                         header
+                        if guide.justInstalled {
+                            refreshNotice
+                        }
                         GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 12) {
                             VStack(alignment: .leading, spacing: 8) {
                                 step(
@@ -55,16 +59,53 @@ struct InstallGuideSheet: View {
                 footer
             }
         }
-        .jellySheetSmallDetent(height: guide.justInstalled ? 475 : 450)
+        .jellySheetSmallDetent(height: guide.justInstalled ? 590 : 450)
         .onDisappear {
             // Right after an install run the silent quick refresh so PosterBoard
             // re-reads its descriptor store and the new pack shows up in the gallery.
-            guard guide.justInstalled else { return }
+            // The X button cancels it: the phone stays as it is.
+            guard guide.justInstalled, !cancelledRefresh else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 ScreenRefresh.shared.trigger()
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var refreshNotice: some View {
+        GlassCard(tint: JellyPalette.white.opacity(0.08), padding: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 22, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(loc.t("wallpaper_refresh_title"))
+                        .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text(loc.t("wallpaper_refresh_note"))
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(JellyPalette.lightGray)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var closeButton: some View {
+        Button {
+            cancelledRefresh = true
+            dismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(.white.opacity(0.9))
+                .frame(width: 32, height: 32)
+                .background(JellyPalette.darkGray.opacity(0.9), in: Circle())
+                .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.55), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(loc.t("common_cancel"))
     }
 
     private var footer: some View {
@@ -117,6 +158,8 @@ struct InstallGuideSheet: View {
                         .foregroundColor(JellyPalette.brightGray)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: 0)
+                closeButton
             }
             .padding(.top, 2)
         } else {
@@ -138,6 +181,8 @@ struct InstallGuideSheet: View {
                         .foregroundColor(JellyPalette.brightGray)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: 0)
+                closeButton
             }
             .padding(.top, 2)
         }

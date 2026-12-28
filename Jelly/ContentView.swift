@@ -8,7 +8,6 @@ import SwiftUI
 enum JellyTab: String, CaseIterable, Identifiable {
     case home
     case wallpapers
-    case settings
 
     var id: String { rawValue }
 
@@ -16,7 +15,6 @@ enum JellyTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "tab_home"
         case .wallpapers: return "tab_wallpapers"
-        case .settings: return "tab_settings"
         }
     }
 
@@ -24,11 +22,8 @@ enum JellyTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house.fill"
         case .wallpapers: return "photo.on.rectangle.angled"
-        case .settings: return "gearshape.fill"
         }
     }
-
-    static let bottomTabs: [JellyTab] = [.home, .wallpapers]
 }
 
 struct ContentView: View {
@@ -36,6 +31,7 @@ struct ContentView: View {
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
     @State private var tab: JellyTab = .home
+    @State private var showSettings = false
     @State private var languageFlash = false
     @Namespace private var tabPill
 
@@ -43,16 +39,17 @@ struct ContentView: View {
         ZStack {
             JellyBackground()
             VStack(spacing: 0) {
-                TabView(selection: $tab) {
-                    HomeView(tab: $tab)
-                        .tag(JellyTab.home)
-                    WallpapersView()
-                        .tag(JellyTab.wallpapers)
-                    SettingsView(tab: $tab)
-                        .tag(JellyTab.settings)
+                ZStack {
+                    if tab == .home {
+                        HomeView(tab: $tab, onOpenSettings: openSettings)
+                            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    } else {
+                        WallpapersView()
+                            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    }
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.easeInOut(duration: 0.24), value: tab)
                 tabBar
                     .padding(.horizontal, 20)
                     .padding(.top, 6)
@@ -80,6 +77,18 @@ struct ContentView: View {
                 .environmentObject(loc)
                 .jellySheetDetents()
         }
+        .fullScreenCover(isPresented: $showSettings) {
+            SettingsView(onClose: { showSettings = false })
+                .environmentObject(loc)
+                .environmentObject(engine)
+                .environmentObject(store)
+        }
+    }
+
+    private func openSettings() {
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+            showSettings = true
+        }
     }
 
     private func flashLanguageSwitch() {
@@ -95,9 +104,9 @@ struct ContentView: View {
 
     private var tabBar: some View {
         HStack(spacing: 4) {
-            ForEach(JellyTab.bottomTabs) { item in
+            ForEach(JellyTab.allCases) { item in
                 Button {
-                    withAnimation(.spring(response: 0.48, dampingFraction: 0.76, blendDuration: 0.2)) {
+                    withAnimation(.spring(response: 0.48, dampingFraction: 0.78, blendDuration: 0.2)) {
                         tab = item
                     }
                 } label: {
@@ -109,7 +118,7 @@ struct ContentView: View {
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .lineLimit(1)
                     }
-                    .foregroundColor(tab == item ? .white : .white.opacity(0.62))
+                    .foregroundColor(tab == item ? .black : JellyPalette.brightGray)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
                     .background(
@@ -121,17 +130,17 @@ struct ContentView: View {
                                         Capsule().fill(
                                             LinearGradient(
                                                 colors: [
-                                                    Color.white.opacity(0.42),
+                                                    Color.white.opacity(0.6),
                                                     Color.clear,
-                                                    Color.white.opacity(0.14)
+                                                    Color.white.opacity(0.15)
                                                 ],
                                                 startPoint: .topLeading,
                                                 endPoint: .bottomTrailing
                                             )
                                         )
                                     )
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.3), lineWidth: 1))
-                                    .shadow(color: JellyPalette.sky.opacity(0.5), radius: 12, x: 0, y: 4)
+                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                                    .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 4)
                                     .matchedGeometryEffect(id: "jellyTabPill", in: tabPill)
                             }
                         }
@@ -166,5 +175,5 @@ struct ContentView: View {
         .environmentObject(Localizer.shared)
         .environmentObject(Hotd0gEngine())
         .environmentObject(TendiesStore())
-        .environmentObject(LicenseManager())
+        .environmentObject(SubscriptionManager())
 }

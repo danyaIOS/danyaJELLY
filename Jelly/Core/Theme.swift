@@ -2,28 +2,35 @@
 //  Theme.swift
 //  Jelly
 //
-//  Bright liquid-glass design system. Native Liquid Glass on iOS 26+,
-//  with a material fallback for iOS 15–25.
+//  Monochrome dark design system: black, white, gray, dark gray, bright gray.
+//  Native Liquid Glass on iOS 26+, material fallback for iOS 15–25.
 //
 
 import SwiftUI
 import UIKit
 
 enum JellyPalette {
-    static let sky = Color(red: 0.25, green: 0.62, blue: 1.00)
-    static let cyan = Color(red: 0.16, green: 0.86, blue: 1.00)
-    static let violet = Color(red: 0.55, green: 0.36, blue: 1.00)
-    static let deep = Color(red: 0.05, green: 0.03, blue: 0.20)
+    static let black = Color(red: 0.03, green: 0.03, blue: 0.035)
+    static let darkGray = Color(red: 0.11, green: 0.11, blue: 0.12)
+    static let gray = Color(red: 0.36, green: 0.36, blue: 0.38)
+    static let brightGray = Color(red: 0.62, green: 0.62, blue: 0.65)
+    static let lightGray = Color(red: 0.82, green: 0.82, blue: 0.84)
+    static let white = Color.white
 
     static let gradient = LinearGradient(
-        colors: [cyan, sky, violet],
+        colors: [white, brightGray, gray],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
     static let buttonGradient = LinearGradient(
-        colors: [sky, violet, cyan],
+        colors: [lightGray, brightGray],
         startPoint: .leading,
         endPoint: .trailing
+    )
+    static let subtleGradient = LinearGradient(
+        colors: [darkGray, Color(red: 0.07, green: 0.07, blue: 0.08)],
+        startPoint: .top,
+        endPoint: .bottom
     )
 }
 
@@ -37,37 +44,35 @@ struct JellyBackground: View {
             ZStack {
                 LinearGradient(
                     colors: [
-                        Color(red: 0.02, green: 0.03, blue: 0.16),
-                        Color(red: 0.05, green: 0.09, blue: 0.34),
-                        Color(red: 0.09, green: 0.05, blue: 0.30)
+                        JellyPalette.black,
+                        Color(red: 0.07, green: 0.07, blue: 0.08),
+                        JellyPalette.black
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
-                // Soft jelly glow layers filling the full 9:16 screen.
                 Circle()
-                    .fill(JellyPalette.sky.opacity(0.42))
+                    .fill(Color.white.opacity(0.08))
                     .frame(width: w * 1.15, height: w * 1.15)
-                    .blur(radius: 90)
+                    .blur(radius: 95)
                     .offset(x: animate ? -w * 0.28 : -w * 0.05, y: animate ? -h * 0.28 : -h * 0.36)
                 Circle()
-                    .fill(JellyPalette.violet.opacity(0.48))
+                    .fill(JellyPalette.brightGray.opacity(0.10))
                     .frame(width: w * 1.0, height: w * 1.0)
-                    .blur(radius: 95)
+                    .blur(radius: 100)
                     .offset(x: animate ? w * 0.30 : w * 0.12, y: animate ? -h * 0.12 : -h * 0.02)
                 Circle()
-                    .fill(JellyPalette.cyan.opacity(0.34))
+                    .fill(JellyPalette.gray.opacity(0.14))
                     .frame(width: w * 1.1, height: w * 1.1)
-                    .blur(radius: 100)
+                    .blur(radius: 105)
                     .offset(x: animate ? -w * 0.24 : w * 0.18, y: animate ? h * 0.26 : h * 0.34)
 
-                // Glossy jelly sheets across the whole background.
                 jellySheet(
                     width: w * 1.35,
                     height: h * 0.46,
-                    top: Color(red: 0.35, green: 0.85, blue: 1.0).opacity(0.34),
-                    bottom: JellyPalette.violet.opacity(0.22),
+                    top: Color.white.opacity(0.10),
+                    bottom: JellyPalette.gray.opacity(0.14),
                     rotation: -16,
                     highlightOffset: CGSize(width: -w * 0.22, height: -h * 0.12)
                 )
@@ -76,8 +81,8 @@ struct JellyBackground: View {
                 jellySheet(
                     width: w * 1.25,
                     height: h * 0.44,
-                    top: JellyPalette.sky.opacity(0.30),
-                    bottom: Color(red: 0.10, green: 0.06, blue: 0.42).opacity(0.38),
+                    top: JellyPalette.brightGray.opacity(0.10),
+                    bottom: JellyPalette.darkGray.opacity(0.45),
                     rotation: 14,
                     highlightOffset: CGSize(width: w * 0.20, height: -h * 0.10)
                 )
@@ -121,7 +126,7 @@ struct JellyBackground: View {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.42), Color.white.opacity(0.04)],
+                            colors: [Color.white.opacity(0.20), Color.white.opacity(0.03)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -130,7 +135,7 @@ struct JellyBackground: View {
             )
             .overlay(
                 Capsule()
-                    .fill(Color.white.opacity(0.18))
+                    .fill(Color.white.opacity(0.10))
                     .frame(width: width * 0.34, height: height * 0.12)
                     .blur(radius: 7)
                     .offset(highlightOffset)
@@ -145,12 +150,12 @@ struct JellyBackground: View {
         let y = CGFloat((cos(seed * 1.7) + 1) / 2) * height
         let size = CGFloat(8 + (index * 7) % 18)
         return Circle()
-            .fill(Color.white.opacity(0.05))
+            .fill(Color.white.opacity(0.03))
             .frame(width: size, height: size)
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
             .overlay(
                 Circle()
-                    .fill(Color.white.opacity(0.30))
+                    .fill(Color.white.opacity(0.22))
                     .frame(width: size * 0.28, height: size * 0.28)
                     .offset(x: -size * 0.18, y: -size * 0.18)
             )
@@ -196,15 +201,22 @@ extension View {
             self
         }
     }
-}
 
-extension View {
+    @ViewBuilder
+    func jellySheetSmallDetent(height: CGFloat = 240) -> some View {
+        if #available(iOS 16.0, *) {
+            self.presentationDetents([.height(height)]).presentationDragIndicator(.visible)
+        } else {
+            self
+        }
+    }
+
     /// Applies the Jelly glass surface: Liquid Glass on iOS 26+, ultra-thin material below.
     @ViewBuilder
     func jellyGlass(cornerRadius: CGFloat = 28, tint: Color? = nil) -> some View {
         if #available(iOS 26.0, *) {
             self.glassEffect(
-                .regular.tint(tint).interactive(),
+                .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.35)).interactive(),
                 in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             )
         } else {
@@ -214,21 +226,21 @@ extension View {
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 )
                 .background(
-                    Color.white.opacity(0.05),
+                    JellyPalette.darkGray.opacity(0.55),
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.6), Color.white.opacity(0.08)],
+                                colors: [Color.white.opacity(0.22), Color.white.opacity(0.04)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
                             lineWidth: 1
                         )
                 )
-                .shadow(color: Color.black.opacity(0.28), radius: 20, x: 0, y: 12)
+                .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 10)
         }
     }
 }
@@ -253,21 +265,21 @@ struct GlassCard<Content: View>: View {
 }
 
 struct JellyPrimaryButtonStyle: ButtonStyle {
-    var colors: [Color] = [JellyPalette.sky, JellyPalette.violet, JellyPalette.cyan]
+    var colors: [Color] = [JellyPalette.white, JellyPalette.lightGray]
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .foregroundColor(.white)
+            .foregroundColor(.black)
             .padding(.vertical, 14)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
             .background(
-                LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing),
+                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: Capsule()
             )
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-            .shadow(color: (colors.first ?? .clear).opacity(0.45), radius: 14, x: 0, y: 6)
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
@@ -281,8 +293,11 @@ struct JellySecondaryButtonStyle: ButtonStyle {
             .foregroundColor(.white)
             .padding(.vertical, 11)
             .padding(.horizontal, 16)
-            .background(Color.white.opacity(configuration.isPressed ? 0.22 : 0.12), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+            .background(
+                JellyPalette.darkGray.opacity(configuration.isPressed ? 0.95 : 0.78),
+                in: Capsule()
+            )
+            .overlay(Capsule().strokeBorder(JellyPalette.gray.opacity(0.55), lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
@@ -305,8 +320,8 @@ struct StatusPill: View {
         .foregroundColor(color)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(color.opacity(0.18), in: Capsule())
-        .overlay(Capsule().strokeBorder(color.opacity(0.5), lineWidth: 1))
+        .background(color.opacity(0.14), in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.45), lineWidth: 1))
     }
 }
 
@@ -329,12 +344,12 @@ struct GradientTitle: View {
             .font(.system(size: 36, weight: .black, design: .rounded))
             .foregroundStyle(
                 LinearGradient(
-                    colors: [JellyPalette.cyan, Color.white, JellyPalette.violet],
+                    colors: [Color.white, JellyPalette.lightGray, JellyPalette.gray],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
             )
-            .shadow(color: JellyPalette.violet.opacity(0.6), radius: 16, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(0.6), radius: 14, x: 0, y: 6)
     }
 }
 

@@ -10,9 +10,9 @@ struct SettingsView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
-    @EnvironmentObject private var license: LicenseManager
-    @Binding var tab: JellyTab
+    let onClose: () -> Void
     @State private var logCopied = false
+    @State private var showLanguagePicker = false
     @State private var siriStatusKey: String = ShortcutsAccess.currentKey
 
     private var appVersion: String {
@@ -22,35 +22,37 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 16) {
-                header
-                licenseCard
-                languageCard
-                guideCard
-                diagnosticsCard
-                shortcutsCard
-                aboutCard
+        ZStack {
+            JellyBackground()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    header
+                    languageCard
+                    guideCard
+                    telegramCard
+                    diagnosticsCard
+                    shortcutsCard
+                    aboutCard
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 24)
         }
+        .preferredColorScheme(.dark)
     }
 
     private var header: some View {
         HStack(spacing: 12) {
             Button {
-                withAnimation(.spring(response: 0.48, dampingFraction: 0.8, blendDuration: 0.2)) {
-                    tab = .home
-                }
+                onClose()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(.white)
                     .frame(width: 42, height: 42)
-                    .background(Color.white.opacity(0.1), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+                    .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
+                    .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(loc.t("common_back"))
@@ -60,145 +62,59 @@ struct SettingsView: View {
                     .foregroundColor(.white)
                 Text(loc.t("app_tagline"))
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.72))
+                    .foregroundColor(JellyPalette.brightGray)
             }
             Spacer(minLength: 0)
-        }
-    }
-
-    // MARK: - License
-
-    private var licenseStatusKey: String {
-        switch license.status {
-        case .active: return "license_status_active"
-        case .expired: return "license_status_expired"
-        case .none, .invalid: return "license_status_none"
-        }
-    }
-
-    private var licenseStatusColor: Color {
-        switch license.status {
-        case .active: return Color(red: 0.30, green: 0.95, blue: 0.62)
-        case .expired, .invalid: return Color(red: 1.00, green: 0.58, blue: 0.28)
-        case .none: return Color.white.opacity(0.8)
-        }
-    }
-
-    private func keyTypeTitle(days: Int) -> String {
-        switch days {
-        case 1: return loc.t("license_type_1")
-        case 7: return loc.t("license_type_7")
-        case 30: return loc.t("license_type_30")
-        default: return loc.t("license_type_forever")
-        }
-    }
-
-    private var licenseCard: some View {
-        GlassCard(tint: JellyPalette.sky.opacity(0.14)) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "key.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(JellyPalette.cyan)
-                    Text(loc.t("license_section_title"))
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Spacer()
-                    StatusPill(text: loc.t(licenseStatusKey), color: licenseStatusColor)
-                }
-
-                if let info = license.license {
-                    diagRow(loc.t("license_type_title"), keyTypeTitle(days: info.days))
-                    diagRow(loc.t("license_activated_at"), DateFormatter.jellyMedium.string(from: info.activatedAt))
-                    HStack {
-                        Text(loc.t("license_remaining_title"))
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.62))
-                        Spacer()
-                        TimelineView(.periodic(from: Date(), by: 1)) { context in
-                            Text(license.remainingText(at: context.date, loc: loc))
-                                .font(.system(size: 15, weight: .heavy, design: .rounded))
-                                .foregroundColor(info.days == 0 ? .white : JellyPalette.cyan)
-                                .monospacedDigit()
-                        }
-                    }
-                }
-
-                HStack {
-                    Text(loc.t("license_device_title"))
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.62))
-                    Spacer()
-                    Text(JellyKeys.currentDeviceCode())
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
-                    Button {
-                        UIPasteboard.general.string = JellyKeys.currentDeviceCode()
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(JellyPalette.cyan)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button {
-                    license.requestNewKey()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "key.horizontal.fill")
-                        Text(loc.t("license_enter_new"))
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(JellySecondaryButtonStyle())
-            }
         }
     }
 
     // MARK: - Language
 
     private var languageCard: some View {
-        GlassCard(tint: JellyPalette.violet.opacity(0.18)) {
+        GlassCard(tint: JellyPalette.darkGray.opacity(0.5)) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "globe")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(JellyPalette.violet)
+                        .foregroundColor(JellyPalette.lightGray)
                     Text(loc.t("settings_language_title"))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                 }
-                HStack(spacing: 8) {
-                    ForEach(AppLanguage.allCases) { language in
-                        Button {
-                            withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
-                                loc.language = language
-                            }
-                        } label: {
-                            Text(language.nativeName)
-                                .font(.system(size: 15, weight: .bold, design: .rounded))
-                                .foregroundColor(loc.language == language ? .white : .white.opacity(0.75))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(
-                                    Group {
-                                        if loc.language == language {
-                                            Capsule().fill(JellyPalette.buttonGradient)
-                                        } else {
-                                            Capsule().fill(Color.white.opacity(0.08))
-                                        }
-                                    }
-                                )
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                HStack(spacing: 10) {
+                    Text(loc.language.nativeName)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Button {
+                        showLanguagePicker = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(loc.t("settings_language_choose"))
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 11, weight: .bold))
                         }
-                        .buttonStyle(.plain)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                        .padding(.vertical, 9)
+                        .padding(.horizontal, 14)
+                        .background(JellyPalette.buttonGradient, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
                 }
+                .padding(12)
+                .background(JellyPalette.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(JellyPalette.gray.opacity(0.3), lineWidth: 1))
                 Text(loc.t("settings_language_note"))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.68))
+                    .foregroundColor(JellyPalette.brightGray)
             }
+        }
+        .sheet(isPresented: $showLanguagePicker) {
+            LanguagePickerSheet()
+                .environmentObject(loc)
+                .jellySheetSmallDetent(height: 230)
         }
     }
 
@@ -208,7 +124,7 @@ struct SettingsView: View {
         Button {
             store.presentGuide(loc: loc)
         } label: {
-            GlassCard(padding: 16) {
+            GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 16) {
                 HStack(spacing: 14) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -216,7 +132,7 @@ struct SettingsView: View {
                             .frame(width: 44, height: 44)
                         Image(systemName: "book.fill")
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(.black)
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(loc.t("settings_guide_title"))
@@ -224,13 +140,50 @@ struct SettingsView: View {
                             .foregroundColor(.white)
                         Text(loc.t("settings_guide_subtitle"))
                             .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.72))
+                            .foregroundColor(JellyPalette.brightGray)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white.opacity(0.7))
+                        .foregroundColor(JellyPalette.brightGray)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Telegram
+
+    private var telegramCard: some View {
+        Button {
+            if let url = URL(string: "https://t.me/jellyios") {
+                UIApplication.shared.open(url)
+            }
+        } label: {
+            GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 16) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(JellyPalette.buttonGradient)
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(.black)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(loc.t("subscribe_settings_title"))
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text(loc.t("subscribe_settings_subtitle"))
+                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                            .foregroundColor(JellyPalette.brightGray)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(JellyPalette.brightGray)
                 }
             }
         }
@@ -241,20 +194,20 @@ struct SettingsView: View {
 
     private var engineColor: Color {
         switch engine.phase {
-        case .active: return Color(red: 0.30, green: 0.95, blue: 0.62)
-        case .working: return Color(red: 1.00, green: 0.86, blue: 0.35)
-        case .failed: return Color(red: 1.00, green: 0.58, blue: 0.28)
-        case .idle: return Color.white.opacity(0.8)
+        case .active: return JellyPalette.white
+        case .working: return JellyPalette.lightGray
+        case .failed: return JellyPalette.brightGray
+        case .idle: return JellyPalette.gray
         }
     }
 
     private var diagnosticsCard: some View {
-        GlassCard(tint: JellyPalette.cyan.opacity(0.12)) {
+        GlassCard(tint: JellyPalette.darkGray.opacity(0.5)) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "waveform.path.ecg")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(JellyPalette.cyan)
+                        .foregroundColor(JellyPalette.lightGray)
                     Text(loc.t("settings_diagnostics"))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
@@ -286,15 +239,15 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(loc.t("engine_signing"))
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.6))
+                            .foregroundColor(JellyPalette.brightGray)
                         Text(summary)
                             .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.6))
+                            .foregroundColor(JellyPalette.gray)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 
                 Button {
@@ -302,7 +255,7 @@ struct SettingsView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if engine.isWorking {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(.black)
                             Text(loc.t("engine_status_working"))
                         } else {
                             Image(systemName: "bolt.fill")
@@ -316,23 +269,23 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(loc.t("settings_engine_logs"))
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
+                        .foregroundColor(JellyPalette.brightGray)
                     if engine.log.isEmpty {
                         Text(loc.t("settings_logs_empty"))
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(JellyPalette.gray)
                     } else {
                         ForEach(Array(engine.log.suffix(6).enumerated()), id: \.offset) { _, line in
                             Text(line)
                                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.55))
+                                .foregroundColor(JellyPalette.gray)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 Button {
                     UIPasteboard.general.string = diagnosticText()
@@ -368,12 +321,12 @@ struct SettingsView: View {
     // MARK: - Shortcuts
 
     private var shortcutsCard: some View {
-        GlassCard(tint: JellyPalette.sky.opacity(0.12)) {
+        GlassCard(tint: JellyPalette.darkGray.opacity(0.5)) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "waveform")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(JellyPalette.sky)
+                        .foregroundColor(JellyPalette.lightGray)
                     Text(loc.t("shortcuts_title"))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
@@ -403,7 +356,7 @@ struct SettingsView: View {
                 .buttonStyle(JellySecondaryButtonStyle())
                 Text(loc.t("shortcuts_note"))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.68))
+                    .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -413,7 +366,7 @@ struct SettingsView: View {
         HStack(spacing: 8) {
             Text(label)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.62))
+                .foregroundColor(JellyPalette.brightGray)
             Spacer(minLength: 8)
             Text(value)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -427,44 +380,44 @@ struct SettingsView: View {
     // MARK: - About
 
     private var aboutCard: some View {
-        GlassCard(tint: JellyPalette.sky.opacity(0.12)) {
+        GlassCard(tint: JellyPalette.darkGray.opacity(0.5)) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle.fill")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(JellyPalette.sky)
+                        .foregroundColor(JellyPalette.lightGray)
                     Text(loc.t("settings_about_section"))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                 }
                 Text(loc.t("settings_about_text"))
                     .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.82))
+                    .foregroundColor(JellyPalette.lightGray)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text(loc.t("settings_version"))
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.62))
+                        .foregroundColor(JellyPalette.brightGray)
                     Spacer()
                     Text(appVersion)
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                 }
-                Divider().background(Color.white.opacity(0.15))
+                Divider().background(JellyPalette.gray.opacity(0.4))
                 Text(loc.t("settings_credits_title"))
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundColor(.white.opacity(0.85))
                 Text(loc.t("settings_credits_hotd0g"))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.68))
+                    .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(loc.t("settings_credits_zip"))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.68))
+                    .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(loc.t("settings_credits_app"))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.68))
+                    .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
                 Link(destination: URL(string: "https://github.com/danyaIOS/danyaJELLY")!) {
                     HStack(spacing: 6) {
@@ -475,8 +428,8 @@ struct SettingsView: View {
                     .foregroundColor(.white)
                     .padding(.vertical, 10)
                     .padding(.horizontal, 14)
-                    .background(Color.white.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+                    .background(JellyPalette.darkGray.opacity(0.85), in: Capsule())
+                    .overlay(Capsule().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
                 }
             }
         }

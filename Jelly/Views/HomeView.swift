@@ -10,6 +10,7 @@ struct HomeView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @Binding var tab: JellyTab
+    let onOpenSettings: () -> Void
     @State private var showCarrierPicker = false
 
     var body: some View {
@@ -44,18 +45,16 @@ struct HomeView: View {
             }
             Spacer(minLength: 0)
             Button {
-                withAnimation(.spring(response: 0.48, dampingFraction: 0.8, blendDuration: 0.2)) {
-                    tab = .settings
-                }
+                onOpenSettings()
             } label: {
                 ZStack {
                     Circle()
                         .fill(JellyPalette.buttonGradient)
                         .frame(width: 58, height: 58)
-                        .shadow(color: JellyPalette.sky.opacity(0.55), radius: 16, x: 0, y: 8)
+                        .shadow(color: Color.black.opacity(0.5), radius: 14, x: 0, y: 8)
                     Image(systemName: "gearshape.fill")
                         .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.black)
                 }
             }
             .buttonStyle(.plain)
@@ -68,10 +67,10 @@ struct HomeView: View {
 
     private var engineColor: Color {
         switch engine.phase {
-        case .active: return Color(red: 0.30, green: 0.95, blue: 0.62)
-        case .working: return Color(red: 1.00, green: 0.86, blue: 0.35)
-        case .failed: return Color(red: 1.00, green: 0.58, blue: 0.28)
-        case .idle: return Color.white.opacity(0.8)
+        case .active: return JellyPalette.white
+        case .working: return JellyPalette.lightGray
+        case .failed: return JellyPalette.brightGray
+        case .idle: return JellyPalette.gray
         }
     }
 
@@ -142,12 +141,12 @@ struct HomeView: View {
                         InfoRow(
                             label: loc.t("engine_library_access"),
                             value: loc.t(engine.libraryOK ? "engine_granted" : "engine_denied"),
-                            valueColor: engine.libraryOK ? engineColor : Color(red: 1.0, green: 0.58, blue: 0.28)
+                            valueColor: engine.libraryOK ? engineColor : JellyPalette.gray
                         )
                         InfoRow(
                             label: loc.t("engine_containers_access"),
                             value: loc.t(engine.containersOK ? "engine_granted" : "engine_denied"),
-                            valueColor: engine.containersOK ? engineColor : Color(red: 1.0, green: 0.58, blue: 0.28)
+                            valueColor: engine.containersOK ? engineColor : JellyPalette.gray
                         )
                     }
                 }
@@ -155,7 +154,7 @@ struct HomeView: View {
                 if let failureMessage {
                     Text(failureMessage)
                         .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundColor(Color(red: 1.0, green: 0.80, blue: 0.60))
+                        .foregroundColor(JellyPalette.lightGray)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -177,7 +176,7 @@ struct HomeView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if engine.isWorking {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(.black)
                             Text(loc.t("engine_status_working"))
                         } else {
                             Image(systemName: engine.isActive ? "arrow.clockwise" : "bolt.fill")
@@ -187,8 +186,8 @@ struct HomeView: View {
                 }
                 .buttonStyle(JellyPrimaryButtonStyle(
                     colors: engine.isActive
-                        ? [JellyPalette.cyan, JellyPalette.violet]
-                        : [JellyPalette.sky, JellyPalette.violet, JellyPalette.cyan]
+                        ? [JellyPalette.lightGray, JellyPalette.brightGray]
+                        : [JellyPalette.white, JellyPalette.lightGray]
                 ))
                 .disabled(engine.isWorking)
 
@@ -217,16 +216,16 @@ struct HomeView: View {
                 tab = .wallpapers
             }
         } label: {
-            GlassCard(tint: JellyPalette.cyan.opacity(0.14), padding: 16) {
+            GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 16) {
                 HStack(spacing: 14) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(JellyPalette.buttonGradient)
                             .frame(width: 52, height: 52)
-                            .shadow(color: JellyPalette.cyan.opacity(0.4), radius: 12, x: 0, y: 6)
+                            .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 6)
                         Image(systemName: "photo.on.rectangle.angled")
                             .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(.black)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(loc.t("home_quick_wallpapers_title"))
@@ -241,7 +240,7 @@ struct HomeView: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white.opacity(0.7))
+                        .foregroundColor(JellyPalette.brightGray)
                 }
             }
         }

@@ -86,7 +86,7 @@ struct WallpapersView: View {
                 if !store.packs.isEmpty {
                     StatusPill(
                         text: loc.f("wallpapers_count", store.packs.count),
-                        color: JellyPalette.cyan,
+                        color: JellyPalette.lightGray,
                         icon: "square.stack.3d.up.fill"
                     )
                 }
@@ -106,7 +106,7 @@ struct WallpapersView: View {
         } label: {
             HStack(spacing: 10) {
                 if store.isImporting {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(.black)
                 } else {
                     Image(systemName: "plus.circle.fill")
                 }
@@ -118,23 +118,23 @@ struct WallpapersView: View {
     }
 
     private var emptyState: some View {
-        GlassCard(tint: JellyPalette.sky.opacity(0.12), padding: 24) {
+        GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 24) {
             VStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .fill(JellyPalette.buttonGradient)
                         .frame(width: 88, height: 88)
-                        .shadow(color: JellyPalette.sky.opacity(0.45), radius: 18, x: 0, y: 8)
+                        .shadow(color: Color.black.opacity(0.5), radius: 16, x: 0, y: 8)
                     Image(systemName: "sparkles.rectangle.stack.fill")
                         .font(.system(size: 36, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.black)
                 }
                 Text(loc.t("wallpapers_empty_title"))
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .foregroundColor(.white)
                 Text(loc.t("wallpapers_empty_sub"))
                     .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.72))
+                    .foregroundColor(JellyPalette.lightGray)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -163,13 +163,13 @@ struct WallpapersView: View {
                         HStack(spacing: 6) {
                             StatusPill(
                                 text: loc.t("wallpaper_saved_badge"),
-                                color: JellyPalette.cyan,
+                                color: JellyPalette.brightGray,
                                 icon: "checkmark.circle.fill"
                             )
                             if pack.isInstalled {
                                 StatusPill(
                                     text: loc.t("wallpaper_installed_badge"),
-                                    color: Color(red: 0.30, green: 0.95, blue: 0.62),
+                                    color: JellyPalette.white,
                                     icon: "sparkles"
                                 )
                             }
@@ -182,7 +182,7 @@ struct WallpapersView: View {
                         if pack.isInstalled {
                             Text(loc.t("wallpaper_find_hint"))
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundColor(JellyPalette.cyan.opacity(0.9))
+                                .foregroundColor(JellyPalette.lightGray)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -205,7 +205,7 @@ struct WallpapersView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if store.installingPackID == pack.id {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(.black)
                             Text(loc.t("wallpaper_applying"))
                         } else {
                             Image(systemName: "square.and.arrow.down.fill")
@@ -215,8 +215,8 @@ struct WallpapersView: View {
                 }
                 .buttonStyle(JellyPrimaryButtonStyle(
                     colors: pack.isInstalled
-                        ? [JellyPalette.cyan, JellyPalette.violet]
-                        : [JellyPalette.sky, JellyPalette.violet, JellyPalette.cyan]
+                        ? [JellyPalette.lightGray, JellyPalette.brightGray]
+                        : [JellyPalette.white, JellyPalette.lightGray]
                 ))
                 .disabled(store.installingPackID != nil)
 
@@ -257,7 +257,7 @@ struct WallpapersView: View {
                     .fill(JellyPalette.buttonGradient)
                 Image(systemName: "photo.fill")
                     .font(.system(size: 26, weight: .bold))
-                    .foregroundColor(.white.opacity(0.9))
+                    .foregroundColor(.black.opacity(0.85))
             }
             .frame(width: size.width, height: size.height)
             .overlay(

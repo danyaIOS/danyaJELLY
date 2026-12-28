@@ -60,6 +60,7 @@ struct InstallGuide: Identifiable {
     let descriptorCount: Int
     let provider: String
     let ids: [String]
+    let justInstalled: Bool
 }
 
 struct TendiesDescriptorGroup {
@@ -533,7 +534,8 @@ final class TendiesStore: ObservableObject {
                     name: pack.name,
                     descriptorCount: report.written,
                     provider: report.ext ?? "",
-                    ids: report.ids
+                    ids: report.ids,
+                    justInstalled: true
                 )
             case .failure(let error):
                 alert = StoreAlert(titleKey: "wallpaper_apply_failed", messageKey: nil, detail: error.localizedDescription)
@@ -546,7 +548,8 @@ final class TendiesStore: ObservableObject {
             name: pack.name,
             descriptorCount: pack.installedDescriptorIDs.count,
             provider: pack.installedExt ?? "",
-            ids: pack.installedDescriptorIDs
+            ids: pack.installedDescriptorIDs,
+            justInstalled: false
         )
     }
 
@@ -558,7 +561,8 @@ final class TendiesStore: ObservableObject {
                 name: loc.t("wallpaper_guide_any_pack"),
                 descriptorCount: 0,
                 provider: "Collections",
-                ids: []
+                ids: [],
+                justInstalled: false
             )
         }
     }

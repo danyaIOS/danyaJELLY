@@ -54,6 +54,14 @@ struct StoreAlert: Identifiable {
     let detail: String?
 }
 
+struct InstallGuide: Identifiable {
+    let id = UUID()
+    let name: String
+    let descriptorCount: Int
+    let provider: String
+    let ids: [String]
+}
+
 struct TendiesDescriptorGroup {
     let ext: String
     let folders: [URL]
@@ -407,6 +415,7 @@ final class TendiesStore: ObservableObject {
     @Published private(set) var importingCount = 0
     @Published var installingPackID: String?
     @Published var alert: StoreAlert?
+    @Published var installGuide: InstallGuide?
 
     let vaultRoot: URL
     private let fm = FileManager.default
@@ -520,14 +529,24 @@ final class TendiesStore: ObservableObject {
                     packs[index].installedAt = Date()
                     saveIndex()
                 }
-                alert = StoreAlert(
-                    titleKey: "wallpaper_apply_success",
-                    messageKey: "wallpaper_apply_success_detail",
-                    detail: nil
+                installGuide = InstallGuide(
+                    name: pack.name,
+                    descriptorCount: report.written,
+                    provider: report.ext ?? "",
+                    ids: report.ids
                 )
             case .failure(let error):
                 alert = StoreAlert(titleKey: "wallpaper_apply_failed", messageKey: nil, detail: error.localizedDescription)
             }
         }
+    }
+
+    func showGuide(for pack: WallpaperPack) {
+        installGuide = InstallGuide(
+            name: pack.name,
+            descriptorCount: pack.installedDescriptorIDs.count,
+            provider: pack.installedExt ?? "",
+            ids: pack.installedDescriptorIDs
+        )
     }
 }

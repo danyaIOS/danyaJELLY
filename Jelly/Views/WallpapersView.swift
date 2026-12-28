@@ -71,6 +71,10 @@ struct WallpapersView: View {
         } message: {
             Text(loc.t("wallpaper_delete_message"))
         }
+        .sheet(item: $store.installGuide) { guide in
+            InstallGuideSheet(guide: guide)
+                .environmentObject(loc)
+        }
     }
 
     // MARK: - Header
@@ -178,6 +182,12 @@ struct WallpapersView: View {
                                 .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                 .foregroundColor(.white.opacity(0.5))
                         }
+                        if pack.isInstalled {
+                            Text(loc.t("wallpaper_find_hint"))
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundColor(JellyPalette.cyan.opacity(0.9))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 0)
                     Button {
@@ -212,6 +222,19 @@ struct WallpapersView: View {
                         : [JellyPalette.sky, JellyPalette.violet, JellyPalette.cyan]
                 ))
                 .disabled(store.installingPackID != nil)
+
+                if pack.isInstalled {
+                    Button {
+                        store.showGuide(for: pack)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "questionmark.circle.fill")
+                            Text(loc.t("wallpaper_how_to_find"))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellySecondaryButtonStyle())
+                }
             }
         }
     }

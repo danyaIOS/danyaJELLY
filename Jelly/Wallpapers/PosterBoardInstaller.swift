@@ -11,6 +11,7 @@
 import Foundation
 import ZIPFoundation
 import CryptoKit
+import UIKit
 
 struct PosterInstallReport {
     let ids: [String]
@@ -89,6 +90,9 @@ enum PosterBoardInstaller {
                 : group.ext
             for descriptor in group.folders {
                 let name = stableDescriptorName(for: descriptor)
+                if isCollections {
+                    normalizeCollectionsDescriptor(in: descriptor)
+                }
                 if targetExt != mercuryExt {
                     randomizeIdentifier(in: descriptor)
                 }
@@ -101,6 +105,10 @@ enum PosterBoardInstaller {
                     try? engine.removeItem(destination.path)
                 }
                 try writeTree(from: descriptor, to: destination, engine: engine)
+                let writtenFiles = (try? engine.listDirectory(destination.path)) ?? []
+                guard !writtenFiles.isEmpty else {
+                    throw PosterInstallError.archive("The descriptor was not written to PosterBoard")
+                }
                 writtenIDs.append(name)
                 usedExt = targetExt
             }
@@ -268,6 +276,62 @@ enum PosterBoardInstaller {
                 setPlistValue(key: "wallpaperRepresentingIdentifier", value: newID, at: file, onlyIfPresent: true)
             } else if name.hasSuffix("Wallpaper.plist") {
                 setPlistValue(key: "identifier", value: newID, at: file, onlyIfPresent: false)
+            }
+        }
+    }
+
+    /// Prepares a collections descriptor so PosterBoard renders it on this
+    /// device: drops stale `.atx` snapshots, hardware product-type locks and a
+    /// wildcard logical screen class.
+    private static func normalizeCollectionsDescriptor(in root: URL) {
+        let fm = FileManager.default
+        guard let walker = fm.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        var snapshots: [URL] = []
+        var wallpaperPlists: [URL] = []
+        for case let file as URL in walker {
+            if file.pathExtension.lowercased() == "atx" {
+                snapshots.append(file)
+            } else {
+                let name = file.lastPathComponent
+                if name == "Wallpaper.plist" || name.hasSuffix(".Wallpaper.plist") {
+                    wallpaperPlists.append(file)
+                }
+            }
+        }
+        for file in snapshots {
+            try? fm.removeItem(at: file)
+        }
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        for file in wallpaperPlists {
+            guard let data = fm.contents(atPath: file.path),
+                  var plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any]
+            else { continue }
+            var changed = false
+            if plist["productTypes"] != nil {
+                plist.removeValue(forKey: "productTypes")
+                changed = true
+            }
+            if (plist["logicalScreenClass"] as? String) == "any" {
+                let isMotion = (plist["wantsDeviceMotion"] as? Bool) == true
+                let isMarble = (plist["family"] as? String) == "Marble"
+                if !isMotion && !isMarble {
+                    let parent = file.deletingLastPathComponent().lastPathComponent
+                    plist["logicalScreenClass"] = (isPad || parent.localizedCaseInsensitiveContains("~ipad"))
+                        ? "810w-1080h@2x~ipad"
+                        : "390w-844h@3x~iphone"
+                    changed = true
+                }
+            }
+            if changed, let output = try? PropertyListSerialization.data(
+                fromPropertyList: plist,
+                format: .xml,
+                options: 0
+            ) {
+                try? output.write(to: file)
             }
         }
     }

@@ -1,0 +1,3 @@
+# id|days|device_code|note
+# days: 1, 7, 30 or 0 (forever). device_code: 8 hex chars or empty (universal key).
+dev-universal-forever|0||release universal key

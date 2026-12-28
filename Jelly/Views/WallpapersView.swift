@@ -35,6 +35,7 @@ struct WallpapersView: View {
             .padding(.top, 14)
             .padding(.bottom, 24)
         }
+        .jellyReveal()
         .fileImporter(
             isPresented: $showImporter,
             allowedContentTypes: [tendiesType, .zip],
@@ -70,10 +71,6 @@ struct WallpapersView: View {
             }
         } message: {
             Text(loc.t("wallpaper_delete_message"))
-        }
-        .sheet(item: $store.installGuide) { guide in
-            InstallGuideSheet(guide: guide)
-                .environmentObject(loc)
         }
     }
 

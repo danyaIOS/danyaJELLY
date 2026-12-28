@@ -27,6 +27,8 @@ enum JellyTab: String, CaseIterable, Identifiable {
         case .settings: return "gearshape.fill"
         }
     }
+
+    static let bottomTabs: [JellyTab] = [.home, .wallpapers]
 }
 
 struct ContentView: View {
@@ -34,6 +36,7 @@ struct ContentView: View {
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
     @State private var tab: JellyTab = .home
+    @State private var languageFlash = false
     @Namespace private var tabPill
 
     var body: some View {
@@ -45,7 +48,7 @@ struct ContentView: View {
                         .tag(JellyTab.home)
                     WallpapersView()
                         .tag(JellyTab.wallpapers)
-                    SettingsView()
+                    SettingsView(tab: $tab)
                         .tag(JellyTab.settings)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -55,16 +58,44 @@ struct ContentView: View {
                     .padding(.top, 6)
                     .padding(.bottom, 4)
             }
+
+            if languageFlash {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
         }
         .preferredColorScheme(.dark)
+        .animation(.easeInOut(duration: 0.25), value: loc.language)
+        .onChange(of: loc.language) { _ in
+            flashLanguageSwitch()
+        }
         .alert(item: $store.alert) { alert in
             makeAlert(alert)
+        }
+        .sheet(item: $store.installGuide) { guide in
+            InstallGuideSheet(guide: guide)
+                .environmentObject(loc)
+                .jellySheetDetents()
+        }
+    }
+
+    private func flashLanguageSwitch() {
+        withAnimation(.easeIn(duration: 0.12)) {
+            languageFlash = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+            withAnimation(.easeOut(duration: 0.28)) {
+                languageFlash = false
+            }
         }
     }
 
     private var tabBar: some View {
         HStack(spacing: 4) {
-            ForEach(JellyTab.allCases) { item in
+            ForEach(JellyTab.bottomTabs) { item in
                 Button {
                     withAnimation(.spring(response: 0.48, dampingFraction: 0.76, blendDuration: 0.2)) {
                         tab = item
@@ -135,4 +166,5 @@ struct ContentView: View {
         .environmentObject(Localizer.shared)
         .environmentObject(Hotd0gEngine())
         .environmentObject(TendiesStore())
+        .environmentObject(LicenseManager())
 }

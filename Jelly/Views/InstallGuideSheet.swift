@@ -2,8 +2,8 @@
 //  InstallGuideSheet.swift
 //  Jelly
 //
-//  Step-by-step guide shown after a .tendies pack has been written into
-//  PosterBoard, explaining how to pick the wallpaper in the iOS gallery.
+//  Compact step-by-step guide shown after a .tendies pack has been written into
+//  PosterBoard and available anytime from Settings.
 //
 
 import SwiftUI
@@ -19,67 +19,73 @@ struct InstallGuideSheet: View {
         ZStack {
             JellyBackground()
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
                         ZStack {
                             Circle()
                                 .fill(JellyPalette.buttonGradient)
-                                .frame(width: 54, height: 54)
-                                .shadow(color: JellyPalette.sky.opacity(0.5), radius: 14, x: 0, y: 6)
+                                .frame(width: 42, height: 42)
+                                .shadow(color: JellyPalette.sky.opacity(0.45), radius: 10, x: 0, y: 5)
                             Image(systemName: "checkmark")
-                                .font(.system(size: 24, weight: .heavy))
+                                .font(.system(size: 18, weight: .heavy))
                                 .foregroundColor(.white)
                         }
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(loc.t("wallpaper_guide_title"))
-                                .font(.system(size: 21, weight: .heavy, design: .rounded))
+                                .font(.system(size: 18, weight: .heavy, design: .rounded))
                                 .foregroundColor(.white)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text(loc.f("wallpaper_guide_subtitle", guide.name))
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.75))
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white.opacity(0.72))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 6)
 
-                    step(
-                        number: 1,
-                        title: loc.t("wallpaper_guide_step1_title"),
-                        text: loc.t("wallpaper_guide_step1")
-                    )
-                    step(
-                        number: 2,
-                        title: loc.t("wallpaper_guide_step2_title"),
-                        text: loc.t("wallpaper_guide_step2")
-                    )
-                    step(
-                        number: 3,
-                        title: loc.t("wallpaper_guide_step3_title"),
-                        text: loc.f("wallpaper_guide_step3", guide.name)
-                    )
-                    step(
-                        number: 4,
-                        title: loc.t("wallpaper_guide_step4_title"),
-                        text: loc.t("wallpaper_guide_step4")
-                    )
-
-                    Text(loc.f("wallpaper_guide_details", providerName, guide.descriptorCount))
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.5))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Button {
-                        UIPasteboard.general.string = detailText
-                        copied = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc.fill")
-                            Text(loc.t(copied ? "wallpaper_guide_copied" : "wallpaper_guide_copy"))
+                    GlassCard(padding: 14) {
+                        VStack(alignment: .leading, spacing: 11) {
+                            step(
+                                number: 1,
+                                title: loc.t("wallpaper_guide_step1_title"),
+                                text: loc.t("wallpaper_guide_step1")
+                            )
+                            step(
+                                number: 2,
+                                title: loc.t("wallpaper_guide_step2_title"),
+                                text: loc.t("wallpaper_guide_step2")
+                            )
+                            step(
+                                number: 3,
+                                title: loc.t("wallpaper_guide_step3_title"),
+                                text: loc.f("wallpaper_guide_step3", guide.name)
+                            )
+                            step(
+                                number: 4,
+                                title: loc.t("wallpaper_guide_step4_title"),
+                                text: loc.t("wallpaper_guide_step4")
+                            )
                         }
-                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(JellySecondaryButtonStyle())
+
+                    if guide.descriptorCount > 0 {
+                        Text(loc.f("wallpaper_guide_details", providerName, guide.descriptorCount))
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.48))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Button {
+                            UIPasteboard.general.string = detailText
+                            copied = true
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc.fill")
+                                Text(loc.t(copied ? "wallpaper_guide_copied" : "wallpaper_guide_copy"))
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(JellySecondaryButtonStyle())
+                    }
 
                     Button {
                         dismiss()
@@ -88,10 +94,9 @@ struct InstallGuideSheet: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(JellyPrimaryButtonStyle())
-                    .padding(.top, 2)
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 24)
+                .padding(.bottom, 18)
             }
         }
         .preferredColorScheme(.dark)
@@ -109,22 +114,20 @@ struct InstallGuideSheet: View {
     }
 
     private func step(number: Int, title: String, text: String) -> some View {
-        GlassCard(padding: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Text("\(number)")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(number)")
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+                .frame(width: 22, height: 22)
+                .background(JellyPalette.buttonGradient, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                    .frame(width: 28, height: 28)
-                    .background(JellyPalette.buttonGradient, in: Circle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text(text)
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.78))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(text)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.76))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

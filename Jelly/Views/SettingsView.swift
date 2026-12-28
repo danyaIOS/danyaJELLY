@@ -9,6 +9,9 @@ import UIKit
 struct SettingsView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
+    @EnvironmentObject private var store: TendiesStore
+    @EnvironmentObject private var license: LicenseManager
+    @Binding var tab: JellyTab
     @State private var logCopied = false
     @State private var siriStatusKey: String = ShortcutsAccess.currentKey
 
@@ -22,27 +25,135 @@ struct SettingsView: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
                 header
+                licenseCard
                 languageCard
+                guideCard
                 diagnosticsCard
                 shortcutsCard
                 aboutCard
             }
             .padding(.horizontal, 18)
-            .padding(.top, 14)
+            .padding(.top, 10)
             .padding(.bottom, 24)
         }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(loc.t("settings_title"))
-                .font(.system(size: 34, weight: .black, design: .rounded))
-                .foregroundColor(.white)
-            Text(loc.t("app_tagline"))
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.72))
+        HStack(spacing: 12) {
+            Button {
+                withAnimation(.spring(response: 0.48, dampingFraction: 0.8, blendDuration: 0.2)) {
+                    tab = .home
+                }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 42, height: 42)
+                    .background(Color.white.opacity(0.1), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(loc.t("common_back"))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(loc.t("settings_title"))
+                    .font(.system(size: 32, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+                Text(loc.t("app_tagline"))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.72))
+            }
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - License
+
+    private var licenseStatusKey: String {
+        switch license.status {
+        case .active: return "license_status_active"
+        case .expired: return "license_status_expired"
+        case .none, .invalid: return "license_status_none"
+        }
+    }
+
+    private var licenseStatusColor: Color {
+        switch license.status {
+        case .active: return Color(red: 0.30, green: 0.95, blue: 0.62)
+        case .expired, .invalid: return Color(red: 1.00, green: 0.58, blue: 0.28)
+        case .none: return Color.white.opacity(0.8)
+        }
+    }
+
+    private func keyTypeTitle(days: Int) -> String {
+        switch days {
+        case 1: return loc.t("license_type_1")
+        case 7: return loc.t("license_type_7")
+        case 30: return loc.t("license_type_30")
+        default: return loc.t("license_type_forever")
+        }
+    }
+
+    private var licenseCard: some View {
+        GlassCard(tint: JellyPalette.sky.opacity(0.14)) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(JellyPalette.cyan)
+                    Text(loc.t("license_section_title"))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    StatusPill(text: loc.t(licenseStatusKey), color: licenseStatusColor)
+                }
+
+                if let info = license.license {
+                    diagRow(loc.t("license_type_title"), keyTypeTitle(days: info.days))
+                    diagRow(loc.t("license_activated_at"), DateFormatter.jellyMedium.string(from: info.activatedAt))
+                    HStack {
+                        Text(loc.t("license_remaining_title"))
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.62))
+                        Spacer()
+                        TimelineView(.periodic(from: Date(), by: 1)) { context in
+                            Text(license.remainingText(at: context.date, loc: loc))
+                                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                                .foregroundColor(info.days == 0 ? .white : JellyPalette.cyan)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+
+                HStack {
+                    Text(loc.t("license_device_title"))
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.62))
+                    Spacer()
+                    Text(JellyKeys.currentDeviceCode())
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                    Button {
+                        UIPasteboard.general.string = JellyKeys.currentDeviceCode()
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(JellyPalette.cyan)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    license.requestNewKey()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "key.horizontal.fill")
+                        Text(loc.t("license_enter_new"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellySecondaryButtonStyle())
+            }
+        }
     }
 
     // MARK: - Language
@@ -61,7 +172,7 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     ForEach(AppLanguage.allCases) { language in
                         Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
                                 loc.language = language
                             }
                         } label: {
@@ -89,6 +200,41 @@ struct SettingsView: View {
                     .foregroundColor(.white.opacity(0.68))
             }
         }
+    }
+
+    // MARK: - Wallpaper guide
+
+    private var guideCard: some View {
+        Button {
+            store.presentGuide(loc: loc)
+        } label: {
+            GlassCard(padding: 16) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(JellyPalette.buttonGradient)
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "book.fill")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(loc.t("settings_guide_title"))
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text(loc.t("settings_guide_subtitle"))
+                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white.opacity(0.7))
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Diagnostics
@@ -120,12 +266,6 @@ struct SettingsView: View {
                     diagRow(loc.t("settings_engine_state"), loc.t(engine.statusKey))
                     diagRow(loc.t("settings_engine_device"), engine.deviceModel)
                     diagRow(loc.t("settings_engine_ios"), engine.osVersionText)
-                    if let build = engine.identity["build"], !build.isEmpty {
-                        diagRow(loc.t("settings_engine_build"), build)
-                    }
-                    if let identityOS = engine.identity["os"], !identityOS.isEmpty {
-                        diagRow(loc.t("settings_engine_identity"), "\(identityOS) · uid \(engine.identity["uid"] ?? "-")")
-                    }
                     diagRow(
                         loc.t("engine_library_access"),
                         loc.t(engine.libraryOK ? "engine_granted" : "engine_denied")
@@ -224,6 +364,8 @@ struct SettingsView: View {
         lines.append(contentsOf: engine.log)
         return lines.joined(separator: "\n")
     }
+
+    // MARK: - Shortcuts
 
     private var shortcutsCard: some View {
         GlassCard(tint: JellyPalette.sky.opacity(0.12)) {

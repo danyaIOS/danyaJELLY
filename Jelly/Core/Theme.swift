@@ -32,50 +32,168 @@ struct JellyBackground: View {
 
     var body: some View {
         GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
             ZStack {
                 LinearGradient(
                     colors: [
-                        Color(red: 0.05, green: 0.06, blue: 0.30),
-                        Color(red: 0.08, green: 0.10, blue: 0.44),
-                        Color(red: 0.02, green: 0.03, blue: 0.16)
+                        Color(red: 0.02, green: 0.03, blue: 0.16),
+                        Color(red: 0.05, green: 0.09, blue: 0.34),
+                        Color(red: 0.09, green: 0.05, blue: 0.30)
                     ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
+
+                // Soft jelly glow layers filling the full 9:16 screen.
                 Circle()
-                    .fill(JellyPalette.sky.opacity(0.55))
-                    .frame(width: geo.size.width * 0.95, height: geo.size.width * 0.95)
-                    .blur(radius: 80)
-                    .offset(
-                        x: animate ? -geo.size.width * 0.28 : -geo.size.width * 0.05,
-                        y: animate ? -geo.size.height * 0.26 : -geo.size.height * 0.16
-                    )
-                Circle()
-                    .fill(JellyPalette.cyan.opacity(0.50))
-                    .frame(width: geo.size.width * 0.9, height: geo.size.width * 0.9)
+                    .fill(JellyPalette.sky.opacity(0.42))
+                    .frame(width: w * 1.15, height: w * 1.15)
                     .blur(radius: 90)
-                    .offset(
-                        x: animate ? geo.size.width * 0.34 : geo.size.width * 0.16,
-                        y: animate ? geo.size.height * 0.30 : geo.size.height * 0.20
-                    )
+                    .offset(x: animate ? -w * 0.28 : -w * 0.05, y: animate ? -h * 0.28 : -h * 0.36)
                 Circle()
-                    .fill(JellyPalette.violet.opacity(0.55))
-                    .frame(width: geo.size.width * 0.85, height: geo.size.width * 0.85)
+                    .fill(JellyPalette.violet.opacity(0.48))
+                    .frame(width: w * 1.0, height: w * 1.0)
                     .blur(radius: 95)
-                    .offset(
-                        x: animate ? -geo.size.width * 0.18 : geo.size.width * 0.26,
-                        y: animate ? geo.size.height * 0.06 : -geo.size.height * 0.08
-                    )
+                    .offset(x: animate ? w * 0.30 : w * 0.12, y: animate ? -h * 0.12 : -h * 0.02)
+                Circle()
+                    .fill(JellyPalette.cyan.opacity(0.34))
+                    .frame(width: w * 1.1, height: w * 1.1)
+                    .blur(radius: 100)
+                    .offset(x: animate ? -w * 0.24 : w * 0.18, y: animate ? h * 0.26 : h * 0.34)
+
+                // Glossy jelly sheets across the whole background.
+                jellySheet(
+                    width: w * 1.35,
+                    height: h * 0.46,
+                    top: Color(red: 0.35, green: 0.85, blue: 1.0).opacity(0.34),
+                    bottom: JellyPalette.violet.opacity(0.22),
+                    rotation: -16,
+                    highlightOffset: CGSize(width: -w * 0.22, height: -h * 0.12)
+                )
+                .offset(x: animate ? -w * 0.10 : w * 0.06, y: animate ? h * 0.18 : h * 0.23)
+
+                jellySheet(
+                    width: w * 1.25,
+                    height: h * 0.44,
+                    top: JellyPalette.sky.opacity(0.30),
+                    bottom: Color(red: 0.10, green: 0.06, blue: 0.42).opacity(0.38),
+                    rotation: 14,
+                    highlightOffset: CGSize(width: w * 0.20, height: -h * 0.10)
+                )
+                .offset(x: animate ? w * 0.12 : -w * 0.06, y: animate ? -h * 0.28 : -h * 0.22)
+
+                ForEach(0..<10, id: \.self) { index in
+                    bubble(index: index, width: w, height: h)
+                }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: w, height: h)
             .clipped()
         }
         .ignoresSafeArea()
         .onAppear {
             guard !UIAccessibility.isReduceMotionEnabled else { return }
-            withAnimation(.easeInOut(duration: 10).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 11).repeatForever(autoreverses: true)) {
                 animate = true
             }
+        }
+    }
+
+    private func jellySheet(
+        width: CGFloat,
+        height: CGFloat,
+        top: Color,
+        bottom: Color,
+        rotation: Double,
+        highlightOffset: CGSize
+    ) -> some View {
+        let radius = min(width, height) * 0.42
+        return RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: [top, bottom],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .frame(width: width, height: height)
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.42), Color.white.opacity(0.04)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.5
+                    )
+            )
+            .overlay(
+                Capsule()
+                    .fill(Color.white.opacity(0.18))
+                    .frame(width: width * 0.34, height: height * 0.12)
+                    .blur(radius: 7)
+                    .offset(highlightOffset)
+            )
+            .rotationEffect(.degrees(rotation))
+            .blur(radius: 2)
+    }
+
+    private func bubble(index: Int, width: CGFloat, height: CGFloat) -> some View {
+        let seed = Double(index) * 1.618
+        let x = CGFloat((sin(seed * 2.3) + 1) / 2) * width
+        let y = CGFloat((cos(seed * 1.7) + 1) / 2) * height
+        let size = CGFloat(8 + (index * 7) % 18)
+        return Circle()
+            .fill(Color.white.opacity(0.05))
+            .frame(width: size, height: size)
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+            .overlay(
+                Circle()
+                    .fill(Color.white.opacity(0.30))
+                    .frame(width: size * 0.28, height: size * 0.28)
+                    .offset(x: -size * 0.18, y: -size * 0.18)
+            )
+            .position(x: x, y: y + (animate ? CGFloat(-22 - (index % 3) * 10) : 12))
+            .animation(
+                .easeInOut(duration: 7 + Double(index % 4))
+                    .repeatForever(autoreverses: true)
+                    .delay(Double(index) * 0.25),
+                value: animate
+            )
+    }
+}
+
+struct JellyReveal: ViewModifier {
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 14)
+            .onAppear {
+                guard !UIAccessibility.isReduceMotionEnabled else {
+                    shown = true
+                    return
+                }
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.86).delay(0.03)) {
+                    shown = true
+                }
+            }
+    }
+}
+
+extension View {
+    func jellyReveal() -> some View {
+        modifier(JellyReveal())
+    }
+
+    @ViewBuilder
+    func jellySheetDetents() -> some View {
+        if #available(iOS 16.0, *) {
+            self.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        } else {
+            self
         }
     }
 }

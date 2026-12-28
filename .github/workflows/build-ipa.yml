@@ -3,6 +3,8 @@ name: Build IPA
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'keys/**'
   workflow_dispatch:
 
 permissions:

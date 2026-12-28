@@ -549,4 +549,17 @@ final class TendiesStore: ObservableObject {
             ids: pack.installedDescriptorIDs
         )
     }
+
+    func presentGuide(loc: Localizer) {
+        if let pack = packs.first(where: { $0.isInstalled }) {
+            showGuide(for: pack)
+        } else {
+            installGuide = InstallGuide(
+                name: loc.t("wallpaper_guide_any_pack"),
+                descriptorCount: 0,
+                provider: "Collections",
+                ids: []
+            )
+        }
+    }
 }

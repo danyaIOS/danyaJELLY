@@ -9,7 +9,6 @@ import UniformTypeIdentifiers
 struct HomeView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
-    @EnvironmentObject private var store: TendiesStore
     @Binding var tab: JellyTab
     @State private var showCarrierPicker = false
 
@@ -19,12 +18,12 @@ struct HomeView: View {
                 header
                 engineCard
                 quickWallpapersCard
-                highlights
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 24)
         }
+        .jellyReveal()
         .sheet(isPresented: $showCarrierPicker) {
             FolderPicker(onPick: { url in
                 engine.setCarrierFolder(url)
@@ -44,15 +43,23 @@ struct HomeView: View {
                     .foregroundColor(.white.opacity(0.78))
             }
             Spacer(minLength: 0)
-            ZStack {
-                Circle()
-                    .fill(JellyPalette.buttonGradient)
-                    .frame(width: 58, height: 58)
-                    .shadow(color: JellyPalette.sky.opacity(0.55), radius: 16, x: 0, y: 8)
-                Image(systemName: "drop.fill")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundColor(.white)
+            Button {
+                withAnimation(.spring(response: 0.48, dampingFraction: 0.8, blendDuration: 0.2)) {
+                    tab = .settings
+                }
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(JellyPalette.buttonGradient)
+                        .frame(width: 58, height: 58)
+                        .shadow(color: JellyPalette.sky.opacity(0.55), radius: 16, x: 0, y: 8)
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.white)
+                }
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(loc.t("tab_settings"))
         }
         .padding(.top, 4)
     }
@@ -239,50 +246,6 @@ struct HomeView: View {
             }
         }
         .buttonStyle(.plain)
-    }
-
-    // MARK: - Highlights
-
-    private var highlights: some View {
-        VStack(spacing: 12) {
-            highlightRow(
-                icon: "sparkles.rectangle.stack.fill",
-                tint: JellyPalette.sky,
-                title: loc.t("home_tendies_title"),
-                subtitle: loc.t("home_tendies_sub")
-            )
-            highlightRow(
-                icon: "character.bubble.fill",
-                tint: JellyPalette.cyan,
-                title: loc.t("home_lang_title"),
-                subtitle: loc.t("home_lang_sub")
-            )
-        }
-    }
-
-    private func highlightRow(icon: String, tint: Color, title: String, subtitle: String) -> some View {
-        GlassCard(padding: 14) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(tint.opacity(0.2))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: icon)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(tint)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text(subtitle)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.7))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-        }
     }
 }
 

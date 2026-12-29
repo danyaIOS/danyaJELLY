@@ -74,14 +74,6 @@ struct PasscodeHubView: View {
             )
             .ignoresSafeArea()
         }
-        .sheet(isPresented: $showPhotoPicker) {
-            PhotoPicker(
-                onPick: { image in handlePicked(image) },
-                onDismiss: { showPhotoPicker = false }
-            )
-            .ignoresSafeArea()
-            .interactiveDismissDisabled(true)
-        }
         .alert(item: $passcode.alert) { alert in
             var messageText: String?
             if let detail = alert.detail, !detail.isEmpty {
@@ -303,6 +295,14 @@ struct PasscodeHubView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .jellyGlass(cornerRadius: 24, tint: Color.white.opacity(0.035))
+        .sheet(isPresented: $showPhotoPicker) {
+            PhotoPicker(
+                onPick: { image in handlePicked(image) },
+                onDismiss: { showPhotoPicker = false }
+            )
+            .ignoresSafeArea()
+            .interactiveDismissDisabled(true)
+        }
     }
 
     private var photoPickButton: some View {

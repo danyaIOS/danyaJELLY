@@ -44,21 +44,16 @@ struct WallpapersView: View {
             .padding(.bottom, 24)
         }
         .jellyReveal()
-        .fileImporter(
-            isPresented: $showImporter,
-            allowedContentTypes: [tendiesType, .zip],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                store.importPacks(from: urls)
-            case .failure(let error):
-                store.alert = StoreAlert(
-                    titleKey: "wallpaper_import_failed",
-                    messageKey: nil,
-                    detail: error.localizedDescription
-                )
-            }
+        .sheet(isPresented: $showImporter) {
+            DocumentPicker(
+                contentTypes: [tendiesType, .zip],
+                onPick: { urls in
+                    showImporter = false
+                    store.importPacks(from: urls)
+                },
+                onCancel: { showImporter = false }
+            )
+            .ignoresSafeArea()
         }
     }
 

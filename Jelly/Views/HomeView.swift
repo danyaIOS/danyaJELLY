@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct HomeView: View {
@@ -13,6 +14,7 @@ struct HomeView: View {
     let settingsOpen: Bool
     let onOpenSettings: () -> Void
     @State private var gearRotation: Double = 0
+    @State private var copiedAppID = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -89,15 +91,18 @@ struct HomeView: View {
         }
     }
 
+    private var signingAppID: String {
+        let signed = engine.identity["applicationIdentifier"] ?? ""
+        if let dot = signed.firstIndex(of: ".") {
+            return String(signed[signed.index(after: dot)...])
+        }
+        return signed
+    }
+
     private var failureMessage: String? {
         if engine.failureKey == "signing" {
             let signed = engine.identity["applicationIdentifier"] ?? ""
-            let certAppID: String
-            if let dot = signed.firstIndex(of: ".") {
-                certAppID = String(signed[signed.index(after: dot)...])
-            } else {
-                certAppID = signed
-            }
+            let certAppID = signingAppID
             let bundleID = Bundle.main.bundleIdentifier ?? "?"
             return loc.f(
                 "engine_error_signing_fmt",
@@ -165,6 +170,21 @@ struct HomeView: View {
                         .font(.system(size: 12.5, weight: .medium, design: .rounded))
                         .foregroundColor(JellyPalette.error)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if engine.failureKey == "signing", !signingAppID.isEmpty {
+                    Button {
+                        UIPasteboard.general.string = signingAppID
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        copiedAppID = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: copiedAppID ? "checkmark.circle.fill" : "doc.on.doc.fill")
+                            Text(loc.t(copiedAppID ? "engine_copied" : "engine_copy_app_id"))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellySecondaryButtonStyle())
                 }
 
                 Button {

@@ -12,7 +12,6 @@ struct HomeView: View {
     @Binding var tab: JellyTab
     let settingsOpen: Bool
     let onOpenSettings: () -> Void
-    @State private var showCarrierPicker = false
     @State private var gearRotation: Double = 0
 
     var body: some View {
@@ -33,12 +32,6 @@ struct HomeView: View {
                     gearRotation = 0
                 }
             }
-        }
-        .sheet(isPresented: $showCarrierPicker) {
-            FolderPicker(onPick: { url in
-                engine.setCarrierFolder(url)
-            })
-            .ignoresSafeArea()
         }
     }
 
@@ -97,7 +90,12 @@ struct HomeView: View {
     }
 
     private var failureMessage: String? {
-        loc.engineFailure(key: engine.failureKey, detail: engine.lastErrorDetail)
+        if engine.failureKey == "signing" {
+            let appID = engine.identity["applicationIdentifier"] ?? "?"
+            let bundleID = Bundle.main.bundleIdentifier ?? "?"
+            return loc.f("engine_error_signing_fmt", appID, bundleID, bundleID)
+        }
+        return loc.engineFailure(key: engine.failureKey, detail: engine.lastErrorDetail)
     }
 
     private var engineCard: some View {
@@ -156,19 +154,6 @@ struct HomeView: View {
                         .font(.system(size: 12.5, weight: .medium, design: .rounded))
                         .foregroundColor(JellyPalette.error)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if !engine.isActive && !engine.isWorking {
-                    Button {
-                        showCarrierPicker = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "folder.fill")
-                            Text(loc.t("engine_choose_carrier"))
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(JellySecondaryButtonStyle())
                 }
 
                 Button {

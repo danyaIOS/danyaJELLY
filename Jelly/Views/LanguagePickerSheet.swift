@@ -52,7 +52,7 @@ struct LanguagePickerSheet: View {
                                         )
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(JellyPressableStyle(scale: 0.97, hapticOnPress: false))
                         }
                     }
                     .padding(.horizontal, 16)
@@ -65,6 +65,7 @@ struct LanguagePickerSheet: View {
     }
 
     private func select(_ language: AppLanguage) {
+        JellyHaptics.selection()
         withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
             loc.language = language
         }

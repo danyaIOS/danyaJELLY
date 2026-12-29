@@ -85,6 +85,7 @@ struct WallpapersView: View {
 
     private var importButton: some View {
         Button {
+            JellyHaptics.soft()
             showImporter = true
         } label: {
             HStack(spacing: 10) {
@@ -206,7 +207,7 @@ struct WallpapersView: View {
             .shadow(color: Color.black.opacity(0.4), radius: 10, x: 0, y: 6)
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .onLongPressGesture(minimumDuration: 0.25) {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                JellyHaptics.medium()
                 withAnimation(.easeInOut(duration: 0.12)) {
                     deleteConfirmID = pack.id
                 }
@@ -235,7 +236,7 @@ struct WallpapersView: View {
                     .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
                     .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(JellyPressableStyle(scale: 0.94))
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.12)) {
@@ -248,7 +249,7 @@ struct WallpapersView: View {
                         .padding(.vertical, 4)
                         .padding(.horizontal, 10)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(JellyPressableStyle(scale: 0.92))
             }
         }
     }
@@ -284,7 +285,7 @@ struct WallpapersView: View {
             )
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressableStyle(scale: 0.96))
         .disabled(store.installingPackID != nil)
     }
 

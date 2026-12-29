@@ -127,6 +127,10 @@ final class Localizer: ObservableObject {
 
         "device": "Устройство",
         "ios_version": "Версия iOS",
+        "device_color_label": "Цвет",
+        "device_screen_label": "Экран",
+        "device_year_label": "Год выпуска",
+        "device_engine_range": "hotd0g · iOS 15.0 – 27.3",
         "status_ready": "Готово",
 
         "wallpapers_title": "Обои",
@@ -283,6 +287,10 @@ final class Localizer: ObservableObject {
 
         "device": "Device",
         "ios_version": "iOS version",
+        "device_color_label": "Color",
+        "device_screen_label": "Screen",
+        "device_year_label": "Released",
+        "device_engine_range": "hotd0g · iOS 15.0 – 27.3",
         "status_ready": "Ready",
 
         "wallpapers_title": "Wallpapers",

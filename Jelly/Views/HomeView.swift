@@ -15,19 +15,34 @@ struct HomeView: View {
     let onOpenSettings: () -> Void
     @State private var gearRotation: Double = 0
     @State private var copiedAppID = false
+    @State private var entered = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
                 header
+                    .modifier(StaggeredEntrance(index: 0, active: entered))
+                DevicePlaqueView(device: DeviceCatalog.current)
+                    .modifier(StaggeredEntrance(index: 1, active: entered))
                 engineCard
+                    .modifier(StaggeredEntrance(index: 2, active: entered))
                 quickWallpapersCard
+                    .modifier(StaggeredEntrance(index: 3, active: entered))
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 24)
         }
-        .jellyReveal()
+        .onAppear {
+            entered = true
+        }
+        .onChange(of: engine.phase) { phase in
+            switch phase {
+            case .active: JellyHaptics.success()
+            case .failed: JellyHaptics.error()
+            default: break
+            }
+        }
         .onChange(of: settingsOpen) { open in
             if !open {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) {
@@ -49,6 +64,7 @@ struct HomeView: View {
             }
             Spacer(minLength: 0)
             Button {
+                JellyHaptics.tap()
                 withAnimation(.easeInOut(duration: 0.6)) {
                     gearRotation += 360
                 }
@@ -65,7 +81,7 @@ struct HomeView: View {
                         .rotationEffect(.degrees(gearRotation))
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("tab_settings"))
         }
         .padding(.top, 4)
@@ -175,7 +191,7 @@ struct HomeView: View {
                 if engine.failureKey == "signing", !signingAppID.isEmpty {
                     Button {
                         UIPasteboard.general.string = signingAppID
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        JellyHaptics.success()
                         copiedAppID = true
                     } label: {
                         HStack(spacing: 8) {
@@ -228,6 +244,7 @@ struct HomeView: View {
 
     private var quickWallpapersCard: some View {
         Button {
+            JellyHaptics.selection()
             withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
                 tab = .wallpapers
             }
@@ -260,7 +277,24 @@ struct HomeView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressableStyle(scale: 0.975, hapticOnPress: false))
+    }
+}
+
+private struct StaggeredEntrance: ViewModifier {
+    let index: Int
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(active ? 1 : 0)
+            .offset(y: active ? 0 : 18)
+            .animation(
+                UIAccessibility.isReduceMotionEnabled
+                    ? nil
+                    : .spring(response: 0.55, dampingFraction: 0.86).delay(0.05 + Double(index) * 0.07),
+                value: active
+            )
     }
 }
 

@@ -101,7 +101,7 @@ struct InstallGuideSheet: View {
                 .background(JellyPalette.darkGray.opacity(0.9), in: Circle())
                 .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.55), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressableStyle(scale: 0.9))
         .accessibilityLabel(loc.t("common_cancel"))
     }
 
@@ -118,7 +118,7 @@ struct InstallGuideSheet: View {
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
                 .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressableStyle(scale: 0.97))
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 10)

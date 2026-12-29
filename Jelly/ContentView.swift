@@ -105,6 +105,7 @@ struct ContentView: View {
         HStack(spacing: 4) {
             ForEach(JellyTab.allCases) { item in
                 Button {
+                    if tab != item { JellyHaptics.selection() }
                     withAnimation(.spring(response: 0.48, dampingFraction: 0.78, blendDuration: 0.2)) {
                         tab = item
                     }
@@ -145,7 +146,7 @@ struct ContentView: View {
                         }
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(JellyPressableStyle(scale: 0.94, hapticOnPress: false))
             }
         }
         .padding(6)

@@ -52,6 +52,7 @@ struct SettingsView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Button {
+                JellyHaptics.soft()
                 onClose()
             } label: {
                 Image(systemName: "chevron.left")
@@ -61,7 +62,7 @@ struct SettingsView: View {
                     .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
                     .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("common_back"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(loc.t("settings_title"))
@@ -94,6 +95,7 @@ struct SettingsView: View {
                         .foregroundColor(.white)
                     Spacer()
                     Button {
+                        JellyHaptics.soft()
                         showLanguagePicker = true
                     } label: {
                         HStack(spacing: 6) {
@@ -108,7 +110,7 @@ struct SettingsView: View {
                         .background(JellyPalette.buttonGradient, in: Capsule())
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(JellyPressableStyle(scale: 0.94, hapticOnPress: false))
                 }
                 .padding(12)
                 .background(JellyPalette.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -159,7 +161,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressableStyle(scale: 0.975))
     }
 
     // MARK: - Diagnostics

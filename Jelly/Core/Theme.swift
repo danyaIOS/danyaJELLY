@@ -317,9 +317,12 @@ struct JellyPrimaryButtonStyle: ButtonStyle {
             )
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed { JellyHaptics.tap() }
+            }
     }
 }
 
@@ -335,8 +338,28 @@ struct JellySecondaryButtonStyle: ButtonStyle {
                 in: Capsule()
             )
             .overlay(Capsule().strokeBorder(JellyPalette.gray.opacity(0.55), lineWidth: 1))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed { JellyHaptics.soft() }
+            }
+    }
+}
+
+/// For plain buttons that draw their own background (tiles, pill buttons,
+/// close icons): adds the shared press spring and a light haptic.
+struct JellyPressableStyle: ButtonStyle {
+    var scale: CGFloat = 0.96
+    var hapticOnPress: Bool = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(response: 0.26, dampingFraction: 0.62), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed && hapticOnPress { JellyHaptics.tap() }
+            }
     }
 }
 

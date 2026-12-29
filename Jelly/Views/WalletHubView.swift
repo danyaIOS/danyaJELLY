@@ -802,7 +802,6 @@ struct WalletHubView: View {
                     let w = geo.size.width
                     let h = geo.size.height
                     ZStack {
-                        Color.black
                         if let editorImage {
                             Image(uiImage: editorImage)
                                 .resizable()
@@ -854,7 +853,16 @@ struct WalletHubView: View {
                 Text(loc.t("wallet_editor_scale"))
                     .font(.system(size: 15.5, weight: .semibold))
                     .foregroundColor(.white)
-                Slider(value: $editorZoom, in: 0.4...3.0)
+                Slider(
+                    value: Binding(
+                        get: { editorZoom },
+                        set: { newValue in
+                            editorZoom = newValue
+                            editorOffset = clampedEditorOffset(editorOffset, zoom: newValue)
+                        }
+                    ),
+                    in: 1.0...3.0
+                )
                     .accentColor(.white)
                 Text(String(format: "%.1f×", editorZoom))
                     .font(.system(size: 13, weight: .semibold))
@@ -906,7 +914,9 @@ struct WalletHubView: View {
             .onChanged { value in
                 if pinchStartZoom == nil { pinchStartZoom = editorZoom }
                 let base = pinchStartZoom ?? editorZoom
-                editorZoom = min(max(base * value, 0.4), 3.0)
+                let next = min(max(base * value, 1.0), 3.0)
+                editorZoom = next
+                editorOffset = clampedEditorOffset(editorOffset, zoom: next)
             }
             .onEnded { _ in
                 pinchStartZoom = nil
@@ -921,12 +931,34 @@ struct WalletHubView: View {
                 let base = dragStartOffset ?? editorOffset
                 let nx = base.width + value.translation.width / max(w, 1)
                 let ny = base.height + value.translation.height / max(h, 1)
-                editorOffset = CGSize(
-                    width: min(max(nx, -0.9), 0.9),
-                    height: min(max(ny, -0.9), 0.9)
-                )
+                editorOffset = clampedEditorOffset(CGSize(width: nx, height: ny), zoom: editorZoom)
             }
             .onEnded { _ in dragStartOffset = nil }
+    }
+
+    /// How much wider/taller the aspect-filled picture is than the card at
+    /// zoom 1: one axis is 1, the other is larger.
+    private func editorFill() -> (width: CGFloat, height: CGFloat) {
+        guard let image = editorImage, image.size.width > 0, image.size.height > 0 else {
+            return (1, 1)
+        }
+        let imageAspect = image.size.width / image.size.height
+        let cardAspect = WalletArtworkRenderer.cardAspect
+        if imageAspect > cardAspect {
+            return (imageAspect / cardAspect, 1)
+        }
+        return (1, cardAspect / imageAspect)
+    }
+
+    /// Keeps the picture covering the whole card so no empty field appears.
+    private func clampedEditorOffset(_ proposed: CGSize, zoom: CGFloat) -> CGSize {
+        let fill = editorFill()
+        let maxX = max(0, (fill.width * zoom - 1) / 2)
+        let maxY = max(0, (fill.height * zoom - 1) / 2)
+        return CGSize(
+            width: min(max(proposed.width, -maxX), maxX),
+            height: min(max(proposed.height, -maxY), maxY)
+        )
     }
 
     // MARK: - Actions

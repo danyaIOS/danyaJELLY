@@ -114,7 +114,8 @@ enum WalletArtworkRenderer {
     static let cardSize = CGSize(width: 1536, height: 969)
     static let cardAspect: CGFloat = 1536.0 / 969.0
 
-    /// Bakes the editor's zoom and pan into the final card artwork.
+    /// Bakes the editor's zoom and pan into the final card artwork. The
+    /// picture always covers the whole card — no empty field can appear.
     @MainActor
     static func renderPNG(image: UIImage, zoom: CGFloat, offset: CGSize) -> Data? {
         guard image.size.width > 0, image.size.height > 0 else { return nil }
@@ -125,14 +126,27 @@ enum WalletArtworkRenderer {
         let rendered = UIGraphicsImageRenderer(size: size, format: format).image { context in
             UIColor(red: 0.06, green: 0.06, blue: 0.07, alpha: 1).setFill()
             context.fill(CGRect(origin: .zero, size: size))
-            let fillScale = max(size.width / image.size.width, size.height / image.size.height)
-            let baseWidth = image.size.width * fillScale
-            let baseHeight = image.size.height * fillScale
-            let drawWidth = baseWidth * zoom
-            let drawHeight = baseHeight * zoom
+            let imageAspect = image.size.width / image.size.height
+            let cardAspect = size.width / size.height
+            let fillW: CGFloat
+            let fillH: CGFloat
+            if imageAspect > cardAspect {
+                fillW = imageAspect / cardAspect
+                fillH = 1
+            } else {
+                fillW = 1
+                fillH = cardAspect / imageAspect
+            }
+            let safeZoom = max(1, zoom)
+            let maxX = max(0, (fillW * safeZoom - 1) / 2)
+            let maxY = max(0, (fillH * safeZoom - 1) / 2)
+            let ox = min(max(offset.width, -maxX), maxX)
+            let oy = min(max(offset.height, -maxY), maxY)
+            let drawWidth = size.width * fillW * safeZoom
+            let drawHeight = size.height * fillH * safeZoom
             let rect = CGRect(
-                x: size.width / 2 + offset.width * size.width - drawWidth / 2,
-                y: size.height / 2 + offset.height * size.height - drawHeight / 2,
+                x: size.width / 2 + ox * size.width - drawWidth / 2,
+                y: size.height / 2 + oy * size.height - drawHeight / 2,
                 width: drawWidth,
                 height: drawHeight
             )

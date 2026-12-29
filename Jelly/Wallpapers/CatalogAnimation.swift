@@ -22,6 +22,9 @@ import SwiftUI
 
 final class CatalogGIF {
     let data: Data
+    /// Reused ImageIO source — parsing the GIF container once instead of
+    /// creating a new source for every decoded frame.
+    let source: CGImageSource
     let pixelSize: CGSize
     let frameCount: Int
     let delays: [Double]
@@ -76,6 +79,7 @@ final class CatalogGIF {
         }
 
         self.data = data
+        self.source = source
         self.pixelSize = CGSize(width: width, height: height)
         self.frameCount = count
         self.delays = rawDelays
@@ -90,6 +94,16 @@ final class CatalogGIF {
         } else {
             self.stillImage = nil
         }
+    }
+
+    private let decodeLock = NSLock()
+
+    /// Decodes a frame from the shared source; the lock keeps concurrent
+    /// players of the same GIF safe.
+    func image(at index: Int) -> CGImage? {
+        decodeLock.lock()
+        defer { decodeLock.unlock() }
+        return CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCache: false] as CFDictionary)
     }
 }
 
@@ -311,6 +325,9 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
     private var gif: CatalogGIF?
     private var fill = true
     private var generation = 0
+    private var visible = true
+    private var appActive = true
+    private var observers: [NSObjectProtocol] = []
 
     private let decodeQueue = DispatchQueue(label: "jelly.catalog.gif.decode", qos: .userInitiated)
     private var uploadBuffer = [UInt8]()
@@ -339,17 +356,40 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
         preferredFramesPerSecond = 60
         autoResizeDrawable = true
         delegate = self
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.appActive = false
+            self?.updatePaused()
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.appActive = true
+            self?.updatePaused()
+        })
     }
 
     required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    private func updatePaused() {
+        isPaused = !(gif != nil && window != nil && visible && appActive)
+    }
+
+    func setVisible(_ newVisible: Bool) {
+        guard visible != newVisible else { return }
+        visible = newVisible
+        updatePaused()
+    }
+
     func setGIF(_ newGIF: CatalogGIF?, fill: Bool) {
         if self.gif === newGIF {
             if self.fill != fill {
                 self.fill = fill
-                if window != nil { isPaused = false }
+                updatePaused()
             }
             return
         }
@@ -367,48 +407,43 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
         decodeInFlight = false
         phase = 0
         guard let newGIF, newGIF.frameCount > 0 else {
-            isPaused = true
+            updatePaused()
             return
         }
         let startIndex = 0
         requestDecode(index: startIndex, slot: 0, asCurrent: true, generation: gen, sourceGIF: newGIF)
-        isPaused = window == nil
+        updatePaused()
     }
 
     func shutdown() {
         generation += 1
-        isPaused = true
         gif = nil
         textures = [nil, nil]
         currentReady = false
         nextReady = false
+        updatePaused()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil {
-            isPaused = true
-        } else if gif != nil {
-            isPaused = false
-            if !currentReady && !decodeInFlight {
-                let gen = generation
-                requestDecode(index: 0, slot: 0, asCurrent: true, generation: gen, sourceGIF: gif)
-            }
+        if window != nil, gif != nil, !currentReady, !decodeInFlight {
+            let gen = generation
+            requestDecode(index: 0, slot: 0, asCurrent: true, generation: gen, sourceGIF: gif)
         }
+        updatePaused()
     }
 
     private func requestDecode(index: Int, slot: Int, asCurrent: Bool, generation gen: Int, sourceGIF: CatalogGIF?) {
         guard let gif = sourceGIF, let device = device, !decodeInFlight else { return }
         decodeInFlight = true
-        let data = gif.data
         let targetIndex = max(0, min(index, gif.frameCount - 1))
+        let reusable = textures[slot]
 
         decodeQueue.async { [weak self] in
             guard let self else { return }
             var texture: MTLTexture?
-            if let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-               let cgImage = CGImageSourceCreateImageAtIndex(source, targetIndex, [kCGImageSourceShouldCache: false] as CFDictionary) {
-                texture = self.makeTexture(from: cgImage, device: device)
+            if let cgImage = gif.image(at: targetIndex) {
+                texture = self.makeTexture(from: cgImage, device: device, reusing: reusable)
             }
             DispatchQueue.main.async {
                 guard self.generation == gen else { return }
@@ -440,7 +475,7 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
         }
     }
 
-    private func makeTexture(from image: CGImage, device: MTLDevice) -> MTLTexture? {
+    private func makeTexture(from image: CGImage, device: MTLDevice, reusing existing: MTLTexture?) -> MTLTexture? {
         let width = image.width
         let height = image.height
         guard width > 0, height > 0 else { return nil }
@@ -465,15 +500,21 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
         }
         guard drawn else { return nil }
 
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm,
-            width: width,
-            height: height,
-            mipmapped: false
-        )
-        descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        let texture: MTLTexture
+        if let existing, existing.width == width, existing.height == height {
+            texture = existing
+        } else {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba8Unorm,
+                width: width,
+                height: height,
+                mipmapped: false
+            )
+            descriptor.usage = .shaderRead
+            descriptor.storageMode = .shared
+            guard let made = device.makeTexture(descriptor: descriptor) else { return nil }
+            texture = made
+        }
         uploadBuffer.withUnsafeBytes { buffer in
             if let base = buffer.baseAddress {
                 texture.replace(
@@ -582,6 +623,7 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
 struct CatalogGIFView: UIViewRepresentable {
     let gif: CatalogGIF?
     var fill: Bool = true
+    var isVisible: Bool = true
 
     func makeUIView(context: Context) -> CatalogPlayerView {
         CatalogPlayerView(frame: .zero, device: CatalogMetal.shared?.device)
@@ -589,6 +631,7 @@ struct CatalogGIFView: UIViewRepresentable {
 
     func updateUIView(_ uiView: CatalogPlayerView, context: Context) {
         uiView.setGIF(gif, fill: fill)
+        uiView.setVisible(isVisible)
     }
 
     static func dismantleUIView(_ uiView: CatalogPlayerView, coordinator: ()) {
@@ -601,6 +644,7 @@ struct CatalogGIFView: UIViewRepresentable {
 struct CatalogPreview: View {
     let gif: CatalogGIF?
     var fill: Bool = true
+    var isVisible: Bool = true
 
     var body: some View {
         ZStack {
@@ -610,7 +654,7 @@ struct CatalogPreview: View {
                     .aspectRatio(contentMode: fill ? .fill : .fit)
             }
             if CatalogMetal.shared != nil {
-                CatalogGIFView(gif: gif, fill: fill)
+                CatalogGIFView(gif: gif, fill: fill, isVisible: isVisible)
             }
         }
     }

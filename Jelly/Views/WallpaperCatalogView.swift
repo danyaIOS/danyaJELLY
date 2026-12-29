@@ -244,6 +244,7 @@ private struct CatalogCell: View {
     let inLibrary: Bool
     let onTap: () -> Void
     @State private var gif: CatalogGIF?
+    @State private var isVisible = false
 
     var body: some View {
         Button(action: onTap) {
@@ -261,7 +262,7 @@ private struct CatalogCell: View {
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
-                                CatalogPreview(gif: gif, fill: true)
+                                CatalogPreview(gif: gif, fill: true, isVisible: isVisible)
                                     .opacity(gif == nil ? 0 : 1)
                                     .animation(.easeInOut(duration: 0.2), value: gif == nil)
                                 if gif == nil {
@@ -299,6 +300,8 @@ private struct CatalogCell: View {
             }
         }
         .buttonStyle(JellyPressableStyle(scale: 0.96, hapticOnPress: false))
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
         .task(id: item.previewURL?.absoluteString ?? item.id) {
             guard let url = item.previewURL else { return }
             if let cached = CatalogGIFLoader.shared.cachedGIF(for: url) {

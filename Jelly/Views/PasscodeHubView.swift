@@ -24,6 +24,7 @@ struct PasscodeHubView: View {
     @State private var deleteConfirmID: String?
 
     @State private var draftImage: UIImage?
+    @State private var draftPreviewImage: UIImage?
     @State private var draftSliced = true
     @State private var draftZoom: CGFloat = 1
     @State private var draftOffset: CGSize = .zero
@@ -483,12 +484,12 @@ struct PasscodeHubView: View {
     private var previewSection: some View {
         let style: PasscodeKeypadPreview.Style
         var background: UIImage?
-        if let draftImage {
+        if draftImage != nil, let preview = draftPreviewImage {
             if draftSliced {
                 style = .translucent
-                background = draftImage
+                background = preview
             } else {
-                style = .wholePhoto(draftImage)
+                style = .wholePhoto(preview)
             }
         } else if let theme = passcode.selectedTheme {
             if let photo = passcode.backgroundImage(for: theme) {
@@ -607,14 +608,21 @@ struct PasscodeHubView: View {
     private func handlePicked(_ image: UIImage?) {
         loadingPhoto = false
         guard let image else { return }
-        draftImage = PasscodeImageTools.prepare(image)
+        setDraftImage(PasscodeImageTools.prepare(image))
         draftZoom = 1
         draftOffset = .zero
         removingBackground = false
     }
 
+    /// Keeps the full-resolution picture for rendering and a downscaled copy
+    /// for the live preview, so pinch and pan stay light on the GPU.
+    private func setDraftImage(_ image: UIImage?) {
+        draftImage = image
+        draftPreviewImage = image.map { PasscodeImageTools.prepare($0, maxDimension: 800) }
+    }
+
     private func clearDraft() {
-        draftImage = nil
+        setDraftImage(nil)
         draftName = ""
         draftSliced = true
         draftZoom = 1
@@ -627,7 +635,7 @@ struct PasscodeHubView: View {
         JellyHaptics.selection()
         if draftSliced {
             if let rendered = renderedDraftImage() {
-                draftImage = rendered
+                setDraftImage(rendered)
             }
             draftZoom = 1
             draftOffset = .zero
@@ -683,7 +691,7 @@ struct PasscodeHubView: View {
             let result = await PasscodeBackgroundRemover.removeBackground(from: draftImage)
             removingBackground = false
             if let result {
-                self.draftImage = result
+                self.setDraftImage(result)
                 JellyHaptics.success()
             } else {
                 JellyHaptics.error()

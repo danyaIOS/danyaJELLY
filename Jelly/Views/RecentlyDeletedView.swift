@@ -4,7 +4,8 @@
 //
 //  «Недавно удалённые»: everything removed from wallpapers, passcode themes
 //  and Wallet backups is kept here with its preview and source, so it can be
-//  restored or deleted forever — one by one or all at once.
+//  restored or deleted forever — one by one or all at once. Tapping a tile
+//  shows the restore / delete buttons right over the chosen item.
 //
 
 import SwiftUI
@@ -18,14 +19,10 @@ struct RecentlyDeletedView: View {
     @State private var items: [TrashItem] = []
     @State private var previews: [String: UIImage] = [:]
     @State private var busy = false
-    @State private var prompt: Prompt?
+    @State private var actionItemID: String?
+    @State private var showDeleteAllConfirm = false
     @State private var alert: StoreAlert?
     @State private var entered = false
-
-    private enum Prompt {
-        case item(TrashItem)
-        case deleteAll
-    }
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -72,43 +69,16 @@ struct RecentlyDeletedView: View {
             reload()
         }
         .confirmationDialog(
-            promptTitle,
-            isPresented: Binding(
-                get: { prompt != nil },
-                set: { if !$0 { prompt = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: prompt
-        ) { prompt in
-            switch prompt {
-            case .item(let item):
-                Button(loc.t("trash_restore")) {
-                    self.prompt = nil
-                    restore(item)
-                }
-                Button(loc.t("trash_delete_forever"), role: .destructive) {
-                    self.prompt = nil
-                    deletePermanently(item)
-                }
-                Button(loc.t("common_cancel"), role: .cancel) {
-                    self.prompt = nil
-                }
-            case .deleteAll:
-                Button(loc.t("trash_delete_all"), role: .destructive) {
-                    self.prompt = nil
-                    deleteAll()
-                }
-                Button(loc.t("common_cancel"), role: .cancel) {
-                    self.prompt = nil
-                }
+            loc.t("trash_delete_all_title"),
+            isPresented: $showDeleteAllConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(loc.t("trash_delete_all"), role: .destructive) {
+                deleteAll()
             }
-        } message: { prompt in
-            switch prompt {
-            case .item(let item):
-                Text(loc.t(item.kind.sourceKey))
-            case .deleteAll:
-                Text(loc.t("trash_delete_all_message"))
-            }
+            Button(loc.t("common_cancel"), role: .cancel) {}
+        } message: {
+            Text(loc.t("trash_delete_all_message"))
         }
         .alert(item: $alert) { alert in
             var messageText: String?
@@ -122,14 +92,6 @@ struct RecentlyDeletedView: View {
                 message: messageText.map { Text($0) },
                 dismissButton: .default(Text(loc.t("common_ok")))
             )
-        }
-    }
-
-    private var promptTitle: String {
-        switch prompt {
-        case .item(let item): return item.title
-        case .deleteAll: return loc.t("trash_delete_all_title")
-        case .none: return ""
         }
     }
 
@@ -182,7 +144,7 @@ struct RecentlyDeletedView: View {
 
             Button {
                 JellyHaptics.soft()
-                prompt = .deleteAll
+                showDeleteAllConfirm = true
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "trash")
@@ -216,72 +178,140 @@ struct RecentlyDeletedView: View {
     }
 
     private func trashTile(_ item: TrashItem) -> some View {
-        Button {
-            JellyHaptics.soft()
-            prompt = .item(item)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.14, green: 0.14, blue: 0.16),
-                                    Color(red: 0.07, green: 0.07, blue: 0.08)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    if let image = previews[item.id] {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Image(systemName: item.kind.icon)
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.3))
-                    }
-                }
-                .frame(height: 122)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+        let selected = actionItemID == item.id
+        return VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.12, green: 0.12, blue: 0.14),
+                        Color(red: 0.05, green: 0.05, blue: 0.06)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
                 )
-
-                HStack(spacing: 5) {
+                if let image = previews[item.id] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(6)
+                        .transition(.opacity)
+                } else {
                     Image(systemName: item.kind.icon)
-                        .font(.system(size: 9, weight: .bold))
-                    Text(loc.t(item.kind.sourceKey))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.3))
                 }
-                .foregroundColor(.white.opacity(0.75))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.white.opacity(0.07), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
-
-                Text(item.title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                if !item.subtitle.isEmpty {
-                    Text(item.subtitle)
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundColor(.white.opacity(0.52))
-                        .lineLimit(1)
+                if selected {
+                    itemActionOverlay(item)
                 }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 20, tint: Color.white.opacity(0.035))
+            .frame(height: 150)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        selected ? JellyPalette.error.opacity(0.85) : Color.white.opacity(0.14),
+                        lineWidth: selected ? 2 : 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onTapGesture {
+                JellyHaptics.soft()
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    actionItemID = selected ? nil : item.id
+                }
+            }
+
+            HStack(spacing: 5) {
+                Image(systemName: item.kind.icon)
+                    .font(.system(size: 9, weight: .bold))
+                Text(loc.t(item.kind.sourceKey))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundColor(.white.opacity(0.75))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.white.opacity(0.07), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+
+            Text(item.title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            if !item.subtitle.isEmpty {
+                Text(item.subtitle)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundColor(.white.opacity(0.52))
+                    .lineLimit(1)
+            }
         }
-        .buttonStyle(JellyPressableStyle(scale: 0.97, hapticOnPress: false))
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jellyGlass(cornerRadius: 20, tint: Color.white.opacity(0.035))
+        .animation(.easeInOut(duration: 0.16), value: selected)
+    }
+
+    private func itemActionOverlay(_ item: TrashItem) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.66)
+                .onTapGesture {
+                    withAnimation(.easeInOut(duration: 0.16)) { actionItemID = nil }
+                }
+            VStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { actionItemID = nil }
+                    restore(item)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(loc.t("trash_restore"))
+                    }
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
+                    .background(JellyAccent.actionBlue, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.4), radius: 6, x: 0, y: 3)
+                }
+                .buttonStyle(JellyPressableStyle(scale: 0.94, hapticOnPress: false))
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { actionItemID = nil }
+                    deletePermanently(item)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(loc.t("trash_delete_forever"))
+                    }
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
+                    .background(JellyPalette.error.opacity(0.95), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.4), radius: 6, x: 0, y: 3)
+                }
+                .buttonStyle(JellyPressableStyle(scale: 0.94, hapticOnPress: false))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) { actionItemID = nil }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.white.opacity(0.85))
+                    .frame(width: 22, height: 22)
+                    .background(Color.black.opacity(0.55), in: Circle())
+            }
+            .buttonStyle(JellyPressableStyle(scale: 0.88, hapticOnPress: false))
+            .padding(6)
+        }
     }
 
     // MARK: - Actions
@@ -294,6 +324,9 @@ struct RecentlyDeletedView: View {
             if let image = RecentlyDeletedManager.loadPreview(for: item) {
                 previews[item.id] = image
             }
+        }
+        if let actionItemID, !list.contains(where: { $0.id == actionItemID }) {
+            self.actionItemID = nil
         }
     }
 
@@ -314,6 +347,7 @@ struct RecentlyDeletedView: View {
     private func restoreAll() {
         guard !busy else { return }
         busy = true
+        actionItemID = nil
         let all = items
         var restored = 0
         var wallpaperRestored = false
@@ -354,6 +388,7 @@ struct RecentlyDeletedView: View {
     private func deleteAll() {
         RecentlyDeletedManager.deleteAll()
         JellyHaptics.medium()
+        actionItemID = nil
         items = []
         previews = [:]
     }

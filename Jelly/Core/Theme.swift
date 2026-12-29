@@ -110,19 +110,8 @@ struct JellyBackground: View {
                             endRadius: w * 0.7
                         )
                     )
-                    .frame(width: w * 1.5, height: w * 1.5)
+                    .frame(width: w * 1.35, height: w * 1.35)
                     .offset(x: animate ? -w * 0.30 : -w * 0.06, y: animate ? -h * 0.30 : -h * 0.38)
-                Rectangle()
-                    .fill(
-                        RadialGradient(
-                            colors: [JellyPalette.brightGray.opacity(0.14), Color.clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: w * 0.62
-                        )
-                    )
-                    .frame(width: w * 1.4, height: w * 1.4)
-                    .offset(x: animate ? w * 0.30 : w * 0.14, y: animate ? -h * 0.12 : -h * 0.02)
                 Rectangle()
                     .fill(
                         RadialGradient(
@@ -132,7 +121,7 @@ struct JellyBackground: View {
                             endRadius: w * 0.7
                         )
                     )
-                    .frame(width: w * 1.5, height: w * 1.5)
+                    .frame(width: w * 1.35, height: w * 1.35)
                     .offset(x: animate ? -w * 0.26 : w * 0.18, y: animate ? h * 0.28 : h * 0.38)
 
                 jellySheet(
@@ -155,7 +144,7 @@ struct JellyBackground: View {
                 )
                 .offset(x: animate ? w * 0.14 : -w * 0.08, y: animate ? -h * 0.30 : -h * 0.24)
 
-                ForEach(0..<9, id: \.self) { index in
+                ForEach(0..<6, id: \.self) { index in
                     bubble(index: index, width: w, height: h)
                 }
             }

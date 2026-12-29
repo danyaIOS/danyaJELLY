@@ -2,9 +2,9 @@
 //  WalletGuideSheet.swift
 //  Jelly
 //
-//  Post-install guide for Wallet cards: an animated iPhone mockup with the
-//  Wallet app open on the user's card shows the correct swipe up gesture and
-//  what not to do, with a button that opens Wallet right away.
+//  Simple post-install guide for Wallet cards, following the reference: two
+//  animated boards show what to do (swipe the card up) and what not to do
+//  (collapse the card), with a button that opens Wallet right away.
 //
 
 import SwiftUI
@@ -16,7 +16,6 @@ struct WalletGuideSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var swipe = false
-    @State private var arrow = false
     @State private var wrong = false
 
     private var motionAllowed: Bool {
@@ -28,10 +27,12 @@ struct WalletGuideSheet: View {
             JellyBackground()
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 12) {
                         header
-                        phoneMockup
-                        legend
+                        HStack(spacing: 12) {
+                            wrongPanel
+                            correctPanel
+                        }
                         Text(loc.t("wallet_guide_note"))
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundColor(.white.opacity(0.6))
@@ -41,21 +42,18 @@ struct WalletGuideSheet: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 6)
                 }
                 footer
             }
         }
-        .jellySheetDetents()
+        .jellySheetSmallDetent(height: 520)
         .onAppear {
             guard motionAllowed else { return }
-            withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
                 swipe = true
             }
-            withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
-                arrow = true
-            }
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
                 wrong = true
             }
         }
@@ -65,25 +63,26 @@ struct WalletGuideSheet: View {
     private var header: some View {
         HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(JellyPalette.buttonGradient)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 38, height: 38)
                     .shadow(color: Color.black.opacity(0.5), radius: 8, x: 0, y: 4)
                 Image(systemName: "wallet.pass.fill")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.black)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(loc.t("wallet_guide_title"))
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
                     .foregroundColor(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                 Text(loc.t("wallet_guide_subtitle"))
-                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
             Button {
                 JellyHaptics.soft()
                 dismiss()
@@ -101,215 +100,94 @@ struct WalletGuideSheet: View {
         .padding(.top, 2)
     }
 
-    // MARK: - iPhone mockup with Wallet open
+    // MARK: - Simple animated boards
 
-    private var phoneMockup: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 36, style: .continuous)
-                .fill(Color(red: 0.075, green: 0.075, blue: 0.085))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 36, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 1.5)
-                )
-            phoneScreen
-                .padding(7)
-            Capsule()
-                .fill(Color.black)
-                .frame(width: 52, height: 14)
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
-                .frame(maxHeight: .infinity, alignment: .top)
-                .padding(.top, 13)
-        }
-        .frame(width: 178, height: 344)
-        .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
-        .shadow(color: Color.black.opacity(0.55), radius: 18, x: 0, y: 12)
-    }
-
-    private var phoneScreen: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.10, green: 0.10, blue: 0.12),
-                    Color(red: 0.04, green: 0.04, blue: 0.05)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Wallet")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
-                    Spacer()
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.75))
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 18)
-
-                Spacer(minLength: 6)
-
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.white.opacity(0.09))
-                        .frame(width: 108, height: 70)
-                        .offset(y: 34)
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.white.opacity(0.15))
-                        .frame(width: 112, height: 72)
-                        .offset(y: 18)
-                    frontCard
-                        .offset(y: swipe ? -22 : 10)
-                        .scaleEffect(swipe ? 1.06 : 1.0)
-                    swipeHint
-                        .offset(y: swipe ? -64 : -46)
-                }
-                .frame(height: 150)
-
-                Spacer(minLength: 6)
-
-                HStack(spacing: 6) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color.white.opacity(0.10))
-                            .frame(width: 30, height: 20)
-                    }
-                }
-                .padding(.bottom, 10)
-
-                Capsule()
-                    .fill(Color.white.opacity(0.35))
-                    .frame(width: 54, height: 4)
-                    .padding(.bottom, 8)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-    }
-
-    private var frontCard: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.22, green: 0.42, blue: 0.82),
-                            Color(red: 0.34, green: 0.30, blue: 0.72)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 118, height: 76)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.30), lineWidth: 1)
-                )
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text("VISA")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white.opacity(0.92))
-                    Spacer()
-                    Circle()
-                        .fill(Color.white.opacity(0.35))
-                        .frame(width: 12, height: 12)
-                    Circle()
-                        .fill(Color.white.opacity(0.55))
-                        .frame(width: 12, height: 12)
-                        .offset(x: -6)
-                }
-                Spacer()
-                Text(guide.cardName)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.95))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(10)
-            .frame(width: 118, height: 76, alignment: .leading)
-        }
-        .overlay(alignment: .topTrailing) {
-            ZStack {
-                Circle()
-                    .fill(JellyPalette.ok)
-                    .frame(width: 22, height: 22)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundColor(.white)
-            }
-            .scaleEffect(swipe ? 1 : 0.5)
-            .opacity(swipe ? 1 : 0.35)
-            .offset(x: 7, y: -7)
-        }
-        .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 5)
-        .animation(.easeInOut(duration: 1.5), value: swipe)
-    }
-
-    private var swipeHint: some View {
-        VStack(spacing: 3) {
-            Image(systemName: "arrow.up")
-                .font(.system(size: 15, weight: .heavy))
-                .foregroundColor(.white)
-                .offset(y: arrow ? -3 : 3)
-            Text(loc.t("wallet_guide_swipe"))
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.85))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Color.white.opacity(0.10), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-        .opacity(swipe ? 1 : 0.7)
-        .animation(.easeInOut(duration: 1.0), value: arrow)
-        .animation(.easeInOut(duration: 1.5), value: swipe)
-    }
-
-    // MARK: - Right and wrong legend
-
-    private var legend: some View {
+    private var wrongPanel: some View {
         VStack(spacing: 8) {
-            legendRow(
-                icon: "checkmark.circle.fill",
-                color: JellyPalette.ok,
-                text: loc.t("wallet_guide_do")
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.white.opacity(0.045))
+                ZStack {
+                    Circle()
+                        .fill(JellyPalette.error.opacity(0.92))
+                        .frame(width: 36, height: 36)
+                        .scaleEffect(wrong ? 1.12 : 0.96)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundColor(.white)
+                }
+            }
+            .frame(height: 166)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(JellyPalette.error.opacity(0.85), lineWidth: 1.5)
             )
-            legendRow(
-                icon: "xmark.circle.fill",
-                color: JellyPalette.error,
-                text: loc.t("wallet_guide_dont")
-            )
+            Text(loc.t("wallet_guide_dont_collapse"))
+                .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                .foregroundColor(JellyPalette.error)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
         }
-        .frame(maxWidth: 420)
     }
 
-    private func legendRow(icon: String, color: Color, text: String) -> some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(color)
-                .scaleEffect(color == JellyPalette.error && wrong ? 1.08 : 1)
-                .animation(.easeInOut(duration: 1.2), value: wrong)
-            Text(text)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.white.opacity(0.86))
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+    private var correctPanel: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.white.opacity(0.045))
+                VStack(spacing: 0) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundColor(.white.opacity(swipe ? 0.95 : 0.45))
+                        .offset(y: swipe ? -4 : 4)
+                        .padding(.bottom, 8)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: JellyAccent.actionPair,
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 88, height: 54)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+                            )
+                            .shadow(color: Color.black.opacity(0.4), radius: 6, x: 0, y: 4)
+                        ZStack {
+                            Circle()
+                                .fill(JellyPalette.ok)
+                                .frame(width: 24, height: 24)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundColor(.white)
+                        }
+                    }
+                    .offset(y: swipe ? -18 : 16)
+                }
+                .padding(.vertical, 12)
+            }
+            .frame(height: 166)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(JellyPalette.ok.opacity(0.85), lineWidth: 1.5)
+            )
+            Text(loc.t("wallet_guide_swipe"))
+                .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                .foregroundColor(JellyPalette.ok)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(color.opacity(0.35), lineWidth: 1)
-        )
     }
 
     private var footer: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             Button {
                 openWallet()
             } label: {
@@ -330,14 +208,14 @@ struct WalletGuideSheet: View {
                 Text(loc.t("wallet_guide_done"))
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(.white.opacity(0.65))
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 5)
                     .padding(.horizontal, 16)
             }
             .buttonStyle(JellyPressableStyle(scale: 0.94))
         }
         .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
         .background(
             LinearGradient(
                 colors: [Color.clear, JellyPalette.black.opacity(0.55)],

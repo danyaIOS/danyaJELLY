@@ -787,6 +787,52 @@ final class PasscodeStore: ObservableObject {
         }
     }
 
+    func applyDraftTheme(
+        name: String,
+        keys: [String: Data],
+        engine: Hotd0gEngine,
+        onSuccess: (() -> Void)? = nil
+    ) {
+        guard engine.isActive else {
+            alert = StoreAlert(titleKey: "wallpaper_engine_needed", messageKey: nil, detail: nil)
+            return
+        }
+        guard !applying else { return }
+        applying = true
+        let core = engine.core
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<Int, Error> in
+                Result {
+                    let fm = FileManager.default
+                    let root = fm.temporaryDirectory.appendingPathComponent("jelly-draft-\(UUID().uuidString)", isDirectory: true)
+                    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+                    defer { try? fm.removeItem(at: root) }
+                    let staging = root.appendingPathComponent("staging", isDirectory: true)
+                    let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+                    let suffix = major >= 18 ? "10" : (major >= 16 ? "9" : "8")
+                    let bundleDir = staging.appendingPathComponent("TelephonyUI-\(suffix)", isDirectory: true)
+                    try fm.createDirectory(at: bundleDir, withIntermediateDirectories: true)
+                    for (digit, data) in keys {
+                        try data.write(to: bundleDir.appendingPathComponent("en-\(digit)---white.png"), options: .atomic)
+                    }
+                    let archive = root.appendingPathComponent("draft.passthm")
+                    try fm.zipItem(at: staging, to: archive, shouldKeepParent: false)
+                    return try PasscodeInstaller.apply(archive: archive, engine: core)
+                }
+            }.value
+            applying = false
+            switch result {
+            case .success(let count):
+                JellyHaptics.success()
+                onSuccess?()
+                guide = PasscodeGuide(name: name, files: count)
+            case .failure(let error):
+                JellyHaptics.error()
+                alert = StoreAlert(titleKey: "passcode_apply_failed", messageKey: nil, detail: error.localizedDescription)
+            }
+        }
+    }
+
     func restoreOriginal(engine: Hotd0gEngine) {
         guard engine.isActive else {
             alert = StoreAlert(titleKey: "wallpaper_engine_needed", messageKey: nil, detail: nil)

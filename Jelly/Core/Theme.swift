@@ -350,11 +350,12 @@ struct GlassCard<Content: View>: View {
 
 struct JellyPrimaryButtonStyle: ButtonStyle {
     var colors: [Color] = [JellyPalette.white, JellyPalette.lightGray]
+    var textColor: Color = .black
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 16, weight: .semibold))
-            .foregroundColor(.black)
+            .foregroundColor(textColor)
             .padding(.vertical, 14)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
@@ -362,7 +363,7 @@ struct JellyPrimaryButtonStyle: ButtonStyle {
                 LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: Capsule()
             )
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(textColor == .black ? 0.45 : 0.35), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
@@ -469,10 +470,9 @@ struct GradientTitle: View {
                         LinearGradient(
                             colors: [
                                 Color.clear,
-                                Color.white.opacity(0.95),
-                                JellyAccent.blue.opacity(0.95),
-                                JellyAccent.plum.opacity(0.95),
-                                Color.white.opacity(0.9),
+                                Color.white.opacity(0.85),
+                                Color(white: 0.72, opacity: 0.95),
+                                Color(white: 0.86, opacity: 0.85),
                                 Color.clear
                             ],
                             startPoint: .leading,
@@ -481,7 +481,7 @@ struct GradientTitle: View {
                         .frame(width: max(w * 0.72, 46), height: h * 2)
                         .rotationEffect(.degrees(16))
                         .offset(x: sweep ? w * 1.25 : -w * 1.15, y: -h * 0.5)
-                        .animation(.linear(duration: 2.6).repeatForever(autoreverses: false), value: sweep)
+                        .animation(.linear(duration: 3.2).repeatForever(autoreverses: false), value: sweep)
                     }
                     .mask(
                         GeometryReader { geo in

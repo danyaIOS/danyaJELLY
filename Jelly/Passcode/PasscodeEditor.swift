@@ -99,6 +99,37 @@ enum PasscodeImageTools {
         guard let cropped = cg.cropping(to: rect) else { return image }
         return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
     }
+
+    /// Aspect ratio of the interactive preview card and the sliced keypad
+    /// canvas. Zoom and pan in the preview are expressed in this canvas.
+    static let keypadAspect: CGFloat = 915.0 / 1148.0
+
+    /// Bakes the preview transform (pinch zoom around the center and a
+    /// normalized pan offset) into the picture, on a keypad-aspect canvas
+    /// with a transparent background.
+    @MainActor
+    static func baked(_ image: UIImage, zoom: CGFloat, offset: CGSize) -> UIImage {
+        guard image.size.width > 0, image.size.height > 0 else { return image }
+        let outputWidth: CGFloat = 1220
+        let size = CGSize(width: outputWidth, height: (outputWidth / keypadAspect).rounded())
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let fillScale = max(size.width / image.size.width, size.height / image.size.height)
+            let baseWidth = image.size.width * fillScale
+            let baseHeight = image.size.height * fillScale
+            let drawWidth = baseWidth * zoom
+            let drawHeight = baseHeight * zoom
+            let rect = CGRect(
+                x: size.width / 2 + offset.width * size.width - drawWidth / 2,
+                y: size.height / 2 + offset.height * size.height - drawHeight / 2,
+                width: drawWidth,
+                height: drawHeight
+            )
+            image.draw(in: rect)
+        }
+    }
 }
 
 enum PasscodeBackgroundRemover {

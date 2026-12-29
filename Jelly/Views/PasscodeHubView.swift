@@ -25,12 +25,13 @@ struct PasscodeHubView: View {
 
     @State private var draftImage: UIImage?
     @State private var draftSliced = true
+    @State private var draftZoom: CGFloat = 1
+    @State private var draftOffset: CGSize = .zero
     @State private var draftName = ""
     @State private var removingBackground = false
     @State private var savingTheme = false
     @State private var loadingPhoto = false
     @State private var showDraftPrompt = false
-    @State private var draftPromptAction: DraftPromptAction = .exit
     @State private var afterSaveAction: AfterSaveAction?
 
     private enum Screen {
@@ -53,11 +54,6 @@ struct PasscodeHubView: View {
             case .export(let url): return "export-\(url.lastPathComponent)"
             }
         }
-    }
-
-    private enum DraftPromptAction {
-        case exit
-        case apply
     }
 
     private enum AfterSaveAction {
@@ -97,17 +93,12 @@ struct PasscodeHubView: View {
             titleVisibility: .visible
         ) {
             Button(loc.t("passcode_draft_prompt_save")) {
-                afterSaveAction = draftPromptAction == .exit ? .close : .apply
+                afterSaveAction = .close
                 activeSheet = .save
             }
             Button(loc.t("passcode_draft_prompt_discard"), role: .destructive) {
-                let action = draftPromptAction
                 clearDraft()
-                if action == .exit {
-                    onClose()
-                } else {
-                    passcode.applySelected(engine: engine)
-                }
+                onClose()
             }
             Button(loc.t("common_cancel"), role: .cancel) {}
         } message: {
@@ -233,7 +224,6 @@ struct PasscodeHubView: View {
             Button {
                 JellyHaptics.soft()
                 if draftImage != nil {
-                    draftPromptAction = .exit
                     showDraftPrompt = true
                 } else {
                     onClose()
@@ -422,7 +412,13 @@ struct PasscodeHubView: View {
         } else {
             style = .translucent
         }
-        return PasscodeKeypadPreview(style: style, backgroundImage: background)
+        return PasscodeKeypadPreview(
+            style: style,
+            backgroundImage: background,
+            editable: draftImage != nil && draftSliced,
+            zoom: $draftZoom,
+            offset: $draftOffset
+        )
             .overlay {
                 if removingBackground {
                     ZStack {
@@ -471,16 +467,14 @@ struct PasscodeHubView: View {
             }
             Button {
                 if draftImage != nil {
-                    JellyHaptics.soft()
-                    draftPromptAction = .apply
-                    showDraftPrompt = true
+                    applyDraft()
                 } else {
                     passcode.applySelected(engine: engine)
                 }
             } label: {
                 HStack(spacing: 8) {
                     if passcode.applying {
-                        ProgressView().tint(.black)
+                        ProgressView().tint(.white)
                         Text(loc.t("passcode_applying"))
                     } else {
                         Image(systemName: "lock.open.fill")
@@ -488,9 +482,12 @@ struct PasscodeHubView: View {
                     }
                 }
             }
-            .buttonStyle(JellyPrimaryButtonStyle())
+            .buttonStyle(JellyPrimaryButtonStyle(
+                colors: [JellyAccent.blue, JellyAccent.indigo],
+                textColor: .white
+            ))
             .disabled(passcode.applying)
-            .opacity(draftImage != nil || passcode.selectedTheme == nil ? 0.6 : 1)
+            .opacity(draftImage == nil && passcode.selectedTheme == nil ? 0.6 : 1)
 
             Button {
                 passcode.restoreOriginal(engine: engine)
@@ -519,6 +516,8 @@ struct PasscodeHubView: View {
         loadingPhoto = false
         guard let image else { return }
         draftImage = PasscodeImageTools.prepare(image)
+        draftZoom = 1
+        draftOffset = .zero
         removingBackground = false
     }
 
@@ -526,13 +525,53 @@ struct PasscodeHubView: View {
         draftImage = nil
         draftName = ""
         draftSliced = true
+        draftZoom = 1
+        draftOffset = .zero
         removingBackground = false
         loadingPhoto = false
     }
 
     private func toggleDraftMode() {
         JellyHaptics.selection()
-        draftSliced.toggle()
+        if draftSliced {
+            if let rendered = renderedDraftImage() {
+                draftImage = rendered
+            }
+            draftZoom = 1
+            draftOffset = .zero
+            draftSliced = false
+        } else {
+            draftSliced = true
+        }
+    }
+
+    /// The draft picture with the preview pinch/pan transform baked in.
+    private func renderedDraftImage() -> UIImage? {
+        guard let draftImage else { return nil }
+        let transformed = abs(draftZoom - 1) > 0.002
+            || abs(draftOffset.width) > 0.001
+            || abs(draftOffset.height) > 0.001
+        guard transformed else { return draftImage }
+        return PasscodeImageTools.baked(draftImage, zoom: draftZoom, offset: draftOffset)
+    }
+
+    /// Applies the theme built from the draft picture without saving it to
+    /// «Мои темы».
+    private func applyDraft() {
+        guard !passcode.applying, !removingBackground else { return }
+        guard let source = renderedDraftImage() else { return }
+        JellyHaptics.soft()
+        let sliced = draftSliced
+        let keys = PasscodeThemeRenderer.keyImages(from: source, sliced: sliced)
+        guard !keys.isEmpty else {
+            passcode.alert = StoreAlert(titleKey: "passcode_apply_failed", messageKey: nil, detail: nil)
+            return
+        }
+        let trimmed = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let themeName = trimmed.isEmpty ? loc.t("passcode_editor_name_default") : trimmed
+        passcode.applyDraftTheme(name: themeName, keys: keys, engine: engine) {
+            clearDraft()
+        }
     }
 
     private func removeDraftBackground() {
@@ -562,14 +601,14 @@ struct PasscodeHubView: View {
     }
 
     private func saveDraft(name: String) async -> Bool {
-        guard let draftImage, !savingTheme, !removingBackground else { return false }
+        guard let source = renderedDraftImage(), !savingTheme, !removingBackground else { return false }
         let sliced = draftSliced
-        let keys = PasscodeThemeRenderer.keyImages(from: draftImage, sliced: sliced)
+        let keys = PasscodeThemeRenderer.keyImages(from: source, sliced: sliced)
         guard !keys.isEmpty else { return false }
         let preview = PasscodeThemeRenderer.previewImage(keys: keys)
         // PNG keeps transparency after background removal; downscaled since
         // this copy is only used for the interactive preview background.
-        let backgroundPreview = PasscodeImageTools.prepare(draftImage, maxDimension: 900)
+        let backgroundPreview = PasscodeImageTools.prepare(source, maxDimension: 900)
         let background = backgroundPreview.pngData()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let themeName = trimmed.isEmpty ? loc.t("passcode_editor_name_default") : trimmed
@@ -834,6 +873,12 @@ private struct PasscodeKeypadPreview: View {
 
     let style: Style
     let backgroundImage: UIImage?
+    let editable: Bool
+    @Binding var zoom: CGFloat
+    @Binding var offset: CGSize
+
+    @State private var pinchStartZoom: CGFloat?
+    @State private var dragStartOffset: CGSize?
 
     var body: some View {
         Color.clear
@@ -869,6 +914,9 @@ private struct PasscodeKeypadPreview: View {
                         .frame(width: w, height: h)
                     }
                     .frame(width: w, height: h)
+                    .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .simultaneousGesture(magnifyGesture, including: editable ? .all : .subviews)
+                    .simultaneousGesture(dragGesture(w: w, h: h), including: editable ? .all : .subviews)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -877,6 +925,37 @@ private struct PasscodeKeypadPreview: View {
                     .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 10)
                 }
             }
+    }
+
+    private var magnifyGesture: some Gesture {
+        MagnificationGesture()
+            .onChanged { value in
+                guard editable else { return }
+                if pinchStartZoom == nil { pinchStartZoom = zoom }
+                let base = pinchStartZoom ?? zoom
+                zoom = min(max(base * value, 0.3), 4)
+            }
+            .onEnded { _ in
+                guard editable else { return }
+                pinchStartZoom = nil
+                JellyHaptics.soft()
+            }
+    }
+
+    private func dragGesture(w: CGFloat, h: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                guard editable else { return }
+                if dragStartOffset == nil { dragStartOffset = offset }
+                let base = dragStartOffset ?? offset
+                let nx = base.width + value.translation.width / max(w, 1)
+                let ny = base.height + value.translation.height / max(h, 1)
+                offset = CGSize(
+                    width: min(max(nx, -0.9), 0.9),
+                    height: min(max(ny, -0.9), 0.9)
+                )
+            }
+            .onEnded { _ in dragStartOffset = nil }
     }
 
     @ViewBuilder
@@ -894,6 +973,9 @@ private struct PasscodeKeypadPreview: View {
                 Image(uiImage: backgroundImage)
                     .resizable()
                     .scaledToFill()
+                    .frame(width: w, height: h)
+                    .scaleEffect(zoom)
+                    .offset(x: offset.width * w, y: offset.height * h)
                     .frame(width: w, height: h)
                     .clipped()
             }
@@ -961,14 +1043,17 @@ private struct PasscodeKeypadPreview: View {
             let cellH = cardSize.height / 4
             let centerX = (CGFloat(position.col) + 0.5) * cellW
             let centerY = (CGFloat(position.row) + 0.5) * cellH
+            let dx = offset.width * cardSize.width
+            let dy = offset.height * cardSize.height
             ZStack {
                 Image(uiImage: backgroundImage)
                     .resizable()
                     .scaledToFill()
                     .frame(width: cardSize.width, height: cardSize.height)
+                    .scaleEffect(zoom)
                     .offset(
-                        x: cardSize.width / 2 - centerX,
-                        y: cardSize.height / 2 - centerY
+                        x: dx + cardSize.width / 2 - centerX,
+                        y: dy + cardSize.height / 2 - centerY
                     )
             }
             .frame(width: side, height: side)

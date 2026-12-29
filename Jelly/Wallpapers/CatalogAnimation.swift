@@ -199,13 +199,48 @@ final class CatalogAnimationLoader {
 
 // MARK: - Core Animation powered view
 
+/// Plays a sequence of decoded frames as a continuous crossfade: the bottom
+/// layer steps through the source frames while a second layer holds the next
+/// frame and fades in linearly over the whole frame interval. Core Animation
+/// composites the blend at the display refresh rate (up to 120Hz on ProMotion
+/// iPhones), so playback stays completely smooth even when the preview GIF
+/// only has 10–20 frames per second.
 final class GIFLayerView: UIView {
-    override class var layerClass: AnyClass { CALayer.self }
+    private let baseLayer = CALayer()
+    private let fadeLayer = CALayer()
 
-    private let gifKey = "jelly.catalog.gif"
+    private let baseKey = "jelly.catalog.base"
+    private let fadeContentsKey = "jelly.catalog.fade.contents"
+    private let fadeOpacityKey = "jelly.catalog.fade.opacity"
+
     private var currentKey: String?
     private var currentAnimation: CatalogAnimation?
     private var currentFill = true
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        baseLayer.masksToBounds = true
+        fadeLayer.masksToBounds = true
+        fadeLayer.opacity = 0
+        layer.addSublayer(baseLayer)
+        layer.addSublayer(fadeLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        baseLayer.frame = bounds
+        fadeLayer.frame = bounds
+        CATransaction.commit()
+    }
 
     func setAnimation(_ animation: CatalogAnimation?, fill: Bool) {
         let key: String?
@@ -221,31 +256,84 @@ final class GIFLayerView: UIView {
         apply()
     }
 
+    private func removeAnimations() {
+        baseLayer.removeAnimation(forKey: baseKey)
+        fadeLayer.removeAnimation(forKey: fadeContentsKey)
+        fadeLayer.removeAnimation(forKey: fadeOpacityKey)
+    }
+
     private func apply() {
-        layer.removeAnimation(forKey: gifKey)
-        layer.contentsGravity = currentFill ? .resizeAspectFill : .resizeAspect
-        layer.masksToBounds = true
+        removeAnimations()
+        let gravity: CALayerContentsGravity = currentFill ? .resizeAspectFill : .resizeAspect
+        baseLayer.contentsGravity = gravity
+        fadeLayer.contentsGravity = gravity
+        fadeLayer.opacity = 0
         guard let animation = currentAnimation, let first = animation.frames.first else {
-            layer.contents = nil
+            baseLayer.contents = nil
+            fadeLayer.contents = nil
             return
         }
-        layer.contents = first
-        guard animation.frames.count > 1, window != nil else { return }
-        let anim = CAKeyframeAnimation(keyPath: "contents")
-        anim.values = animation.frames
-        anim.keyTimes = animation.keyTimes
-        anim.duration = animation.duration
-        anim.repeatCount = .infinity
-        anim.calculationMode = .discrete
-        anim.isRemovedOnCompletion = false
-        layer.add(anim, forKey: gifKey)
+        let frames = animation.frames
+        baseLayer.contents = first
+        fadeLayer.contents = frames.count > 1 ? frames[1] : first
+        guard frames.count > 1, window != nil else { return }
+
+        // Bottom layer: current source frame held for its time slot.
+        let baseAnimation = CAKeyframeAnimation(keyPath: "contents")
+        baseAnimation.values = frames
+        baseAnimation.keyTimes = animation.keyTimes
+        baseAnimation.duration = animation.duration
+        baseAnimation.repeatCount = .infinity
+        baseAnimation.calculationMode = .discrete
+        baseAnimation.isRemovedOnCompletion = false
+        baseLayer.add(baseAnimation, forKey: baseKey)
+
+        // Top layer: next source frame (wraps to the first frame at the end).
+        var shifted = Array(frames.dropFirst())
+        shifted.append(first)
+        let fadeContents = CAKeyframeAnimation(keyPath: "contents")
+        fadeContents.values = shifted
+        fadeContents.keyTimes = animation.keyTimes
+        fadeContents.duration = animation.duration
+        fadeContents.repeatCount = .infinity
+        fadeContents.calculationMode = .discrete
+        fadeContents.isRemovedOnCompletion = false
+        fadeLayer.add(fadeContents, forKey: fadeContentsKey)
+
+        // Opacity ramps from 0 to 1 during every frame interval and snaps back
+        // at the frame boundary, producing a continuous crossfade between the
+        // current and the next frame at the display refresh rate.
+        let starts = animation.keyTimes.map { $0.doubleValue }
+        let epsilon = 0.00008
+        var times: [NSNumber] = []
+        var values: [NSNumber] = []
+        for index in starts.indices {
+            let start = starts[index]
+            let nextStart = index + 1 < starts.count ? starts[index + 1] : 1.0
+            times.append(NSNumber(value: start))
+            values.append(0)
+            let rampEnd = max(start, min(1.0, nextStart - epsilon))
+            times.append(NSNumber(value: rampEnd))
+            values.append(1)
+        }
+        times.append(NSNumber(value: 1.0))
+        values.append(1)
+
+        let opacity = CAKeyframeAnimation(keyPath: "opacity")
+        opacity.values = values
+        opacity.keyTimes = times
+        opacity.duration = animation.duration
+        opacity.repeatCount = .infinity
+        opacity.calculationMode = .linear
+        opacity.isRemovedOnCompletion = false
+        fadeLayer.add(opacity, forKey: fadeOpacityKey)
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
-            layer.removeAnimation(forKey: gifKey)
-        } else if layer.animation(forKey: gifKey) == nil {
+            removeAnimations()
+        } else if baseLayer.animation(forKey: baseKey) == nil {
             apply()
         }
     }

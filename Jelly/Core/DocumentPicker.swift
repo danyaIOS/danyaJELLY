@@ -58,6 +58,51 @@ struct DocumentPicker: UIViewControllerRepresentable {
 
 
 
+/// Folder picker for choosing a carrier folder under "On My iPhone". Uses the
+/// open-in-place mode (`asCopy: false`) so the returned URL stays security
+/// scoped and its bookmark carries the FileProvider identifier the engine
+/// needs for its carrier route.
+struct FolderPicker: UIViewControllerRepresentable {
+    let onPick: (URL) -> Void
+    var onCancel: () -> Void = {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let parent: FolderPicker
+        private var completed = false
+
+        init(_ parent: FolderPicker) {
+            self.parent = parent
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard !completed else { return }
+            completed = true
+            if let url = urls.first {
+                parent.onPick(url)
+            } else {
+                parent.onCancel()
+            }
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            guard !completed else { return }
+            completed = true
+            parent.onCancel()
+        }
+    }
+}
+
 /// Save-to-Files picker: writes a copy of a Jelly file (for example a
 /// .passthm passcode theme) wherever the user chooses in the Files app.
 struct DocumentExporter: UIViewControllerRepresentable {

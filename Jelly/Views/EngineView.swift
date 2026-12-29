@@ -14,6 +14,10 @@ struct EngineView: View {
     @EnvironmentObject private var engine: Hotd0gEngine
     let onClose: () -> Void
     @State private var copiedAppID = false
+    @State private var showSigningHelp = false
+    @State private var showCarrierPicker = false
+    @State private var siriStatusKey = ShortcutsAccess.currentKey
+    @State private var requestingSiri = false
 
     var body: some View {
         ZStack {
@@ -29,6 +33,29 @@ struct EngineView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            siriStatusKey = ShortcutsAccess.currentKey
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            siriStatusKey = ShortcutsAccess.currentKey
+        }
+        .sheet(isPresented: $showSigningHelp) {
+            SigningHelpSheet(
+                signingAppID: signingAppID,
+                bundleID: Bundle.main.bundleIdentifier ?? "?"
+            )
+            .environmentObject(loc)
+        }
+        .sheet(isPresented: $showCarrierPicker) {
+            FolderPicker(
+                onPick: { url in
+                    showCarrierPicker = false
+                    engine.setCarrierFolder(url)
+                },
+                onCancel: { showCarrierPicker = false }
+            )
+            .ignoresSafeArea()
+        }
     }
 
     // MARK: - Header
@@ -91,13 +118,11 @@ struct EngineView: View {
     private var failureMessage: String? {
         if engine.failureKey == "signing" {
             let signed = engine.identity["applicationIdentifier"] ?? ""
-            let certAppID = signingAppID
             let bundleID = Bundle.main.bundleIdentifier ?? "?"
             return loc.f(
                 "engine_error_signing_fmt",
                 signed.isEmpty ? "?" : signed,
-                bundleID,
-                certAppID.isEmpty ? "?" : certAppID
+                bundleID
             )
         }
         return loc.engineFailure(key: engine.failureKey, detail: engine.lastErrorDetail)
@@ -136,10 +161,17 @@ struct EngineView: View {
                     InfoRow(
                         label: loc.t("engine_carrier_access"),
                         value: engine.carrierChosen
-                            ? (engine.carrierLabel ?? loc.t("engine_granted"))
+                            ? (engine.carrierLabel ?? loc.t("engine_carrier_auto"))
                             : loc.t("engine_carrier_none"),
                         valueColor: engine.carrierChosen ? JellyPalette.ok : Color.white.opacity(0.75)
                     )
+                    if engine.failureKey == "siri" {
+                        InfoRow(
+                            label: loc.t("shortcuts_status"),
+                            value: loc.t(siriStatusKey),
+                            valueColor: siriStatusKey == "shortcuts_authorized" ? JellyPalette.ok : Color.white.opacity(0.75)
+                        )
+                    }
                     if engine.isActive {
                         InfoRow(
                             label: loc.t("engine_library_access"),
@@ -161,20 +193,7 @@ struct EngineView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if engine.failureKey == "signing", !signingAppID.isEmpty {
-                    Button {
-                        UIPasteboard.general.string = signingAppID
-                        JellyHaptics.success()
-                        copiedAppID = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: copiedAppID ? "checkmark.circle.fill" : "doc.on.doc.fill")
-                            Text(loc.t(copiedAppID ? "engine_copied" : "engine_copy_app_id"))
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(JellySecondaryButtonStyle())
-                }
+                failureActions
 
                 Button {
                     engine.activate()
@@ -208,6 +227,257 @@ struct EngineView: View {
                                 .lineLimit(3)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var failureActions: some View {
+        if engine.failureKey == "signing" {
+            VStack(spacing: 8) {
+                Button {
+                    JellyHaptics.soft()
+                    showSigningHelp = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "signature")
+                        Text(loc.t("engine_signing_help"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellyPrimaryButtonStyle(colors: JellyAccent.actionPair, textColor: .white))
+
+                if !signingAppID.isEmpty {
+                    Button {
+                        UIPasteboard.general.string = signingAppID
+                        JellyHaptics.success()
+                        copiedAppID = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: copiedAppID ? "checkmark.circle.fill" : "doc.on.doc.fill")
+                            Text(loc.t(copiedAppID ? "engine_copied" : "engine_copy_app_id"))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellySecondaryButtonStyle())
+                }
+            }
+        } else if engine.failureKey == "carrier" || engine.failureKey == "carrier_pick" {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(loc.t("engine_carrier_folder_note"))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.62))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    JellyHaptics.soft()
+                    showCarrierPicker = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "folder.fill")
+                        Text(loc.t("engine_choose_carrier_folder"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellyPrimaryButtonStyle(colors: JellyAccent.actionPair, textColor: .white))
+                .disabled(engine.isWorking)
+            }
+        } else if engine.failureKey == "siri" {
+            VStack(spacing: 8) {
+                if siriStatusKey == "shortcuts_not_determined" {
+                    Button {
+                        requestSiri()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if requestingSiri {
+                                ProgressView().tint(.white).scaleEffect(0.8)
+                            } else {
+                                Image(systemName: "mic.fill")
+                            }
+                            Text(loc.t("shortcuts_request"))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellyPrimaryButtonStyle(colors: JellyAccent.actionPair, textColor: .white))
+                    .disabled(requestingSiri || engine.isWorking)
+                }
+                Button {
+                    JellyHaptics.soft()
+                    ShortcutsAccess.openSettings()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "gearshape.fill")
+                        Text(loc.t("shortcuts_open_settings"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(
+                    siriStatusKey == "shortcuts_not_determined"
+                        ? AnyButtonStyle(JellySecondaryButtonStyle())
+                        : AnyButtonStyle(JellyPrimaryButtonStyle(colors: JellyAccent.actionPair, textColor: .white))
+                )
+            }
+        }
+    }
+
+    private func requestSiri() {
+        guard !requestingSiri else { return }
+        requestingSiri = true
+        JellyHaptics.soft()
+        ShortcutsAccess.request { status in
+            requestingSiri = false
+            siriStatusKey = status
+            if status == "shortcuts_authorized" {
+                engine.activate()
+            }
+        }
+    }
+}
+
+/// Type-erased button style so a view can switch between the primary and
+/// secondary Jelly button styles inline.
+private struct AnyButtonStyle: ButtonStyle {
+    private let makeBodyClosure: (Configuration) -> AnyView
+
+    init<S: ButtonStyle>(_ style: S) {
+        makeBodyClosure = { configuration in
+            AnyView(style.makeBody(configuration: configuration))
+        }
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        makeBodyClosure(configuration)
+    }
+}
+
+// MARK: - Signing help
+
+private struct SigningHelpSheet: View {
+    @EnvironmentObject private var loc: Localizer
+    @Environment(\.dismiss) private var dismiss
+    let signingAppID: String
+    let bundleID: String
+    @State private var copied = false
+
+    var body: some View {
+        ZStack {
+            JellyBackground()
+            VStack(spacing: 0) {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        header
+                        Text(loc.t("engine_signing_help_sub"))
+                            .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                            .foregroundColor(JellyPalette.lightGray)
+                            .fixedSize(horizontal: false, vertical: true)
+                        helpCard(
+                            icon: "checkmark.seal.fill",
+                            title: loc.t("engine_signing_help_easy_title"),
+                            text: loc.t("engine_signing_help_easy")
+                        )
+                        helpCard(
+                            icon: "signature",
+                            title: loc.t("engine_signing_help_cert_title"),
+                            text: loc.f("engine_signing_help_cert", signingAppID.isEmpty ? "?" : signingAppID)
+                        )
+                        if !signingAppID.isEmpty {
+                            GlassCard(tint: JellyAccent.blue.opacity(0.10), padding: 12) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(loc.t("engine_signing_help_copy_hint"))
+                                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.55))
+                                    Text(signingAppID)
+                                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                        .foregroundColor(.white)
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.75)
+                                    Text("\(loc.t("engine_signing")) · \(bundleID)")
+                                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                        .foregroundColor(.white.opacity(0.5))
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.75)
+                                    Button {
+                                        UIPasteboard.general.string = signingAppID
+                                        JellyHaptics.success()
+                                        copied = true
+                                    } label: {
+                                        HStack(spacing: 7) {
+                                            Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc.fill")
+                                            Text(loc.t(copied ? "engine_copied" : "engine_copy_app_id"))
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(JellySecondaryButtonStyle())
+                                }
+                            }
+                        }
+                        Text(loc.t("engine_signing_help_note"))
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.52))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                }
+                Button {
+                    JellyHaptics.soft()
+                    dismiss()
+                } label: {
+                    Text(loc.t("common_done"))
+                        .font(.system(size: 15.5, weight: .semibold, design: .rounded))
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(JellyPalette.buttonGradient, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                        .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                }
+                .buttonStyle(JellyPressableStyle(scale: 0.97))
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
+            }
+        }
+        .jellySheetSmallDetent(height: 600)
+        .preferredColorScheme(.dark)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(JellyAccent.actionPair[0])
+                    .frame(width: 40, height: 40)
+                Image(systemName: "signature")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            Text(loc.t("engine_signing_help_title"))
+                .font(.system(size: 18.5, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 2)
+    }
+
+    private func helpCard(icon: String, title: String, text: String) -> some View {
+        GlassCard(tint: JellyPalette.darkGray.opacity(0.5), padding: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 22, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(text)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(JellyPalette.lightGray)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

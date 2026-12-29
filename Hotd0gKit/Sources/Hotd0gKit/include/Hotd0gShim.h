@@ -60,6 +60,13 @@ void hd_set_carrier(NSData * _Nullable bookmark);
 HD_SWIFT_NONISOLATED
 BOOL hd_has_carrier(void);
 
+/// Returns a copy of `bookmark` with its FileProvider identifier (record
+/// 0x2070) replaced or added. Used to build a placeholder carrier from the
+/// app's own Documents bookmark when the system attached no FileProvider
+/// identifier; the placeholder is only kept when a real grant succeeds.
+HD_SWIFT_NONISOLATED
+NSData * _Nullable hd_bookmark_set_fpid(NSData *bookmark, NSString *fpid);
+
 /// Carrier diagnostics: `set`, `length`, and (when set) `hasFpid` / `fpid`.
 HD_SWIFT_NONISOLATED
 NSDictionary<NSString *, id> *hd_carrier_status(void);

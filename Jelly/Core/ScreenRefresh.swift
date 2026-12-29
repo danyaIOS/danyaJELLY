@@ -30,9 +30,15 @@ final class ScreenRefresh {
         sawResign = false
         observeIfNeeded()
         present()
-        // Safety net: if SpringBoard did not restart, drop the window.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
-            self?.finish()
+        // Safety net: if SpringBoard did not restart, drop the window and open
+        // PosterBoard so it reloads its descriptor store the other way.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { [weak self] in
+            guard let self, self.window != nil else { return }
+            let restarted = self.sawResign
+            self.finish()
+            if !restarted {
+                PosterBoardLauncher.openPosterBoard()
+            }
         }
     }
 

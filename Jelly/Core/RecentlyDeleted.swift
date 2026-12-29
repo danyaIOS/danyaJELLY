@@ -15,12 +15,14 @@ enum TrashKind: String, Codable {
     case wallpaper
     case passcode
     case walletBackup
+    case walletDesign
 
     var sourceKey: String {
         switch self {
         case .wallpaper: return "trash_source_wallpaper"
         case .passcode: return "trash_source_passcode"
         case .walletBackup: return "trash_source_wallet"
+        case .walletDesign: return "trash_source_wallet_design"
         }
     }
 
@@ -29,6 +31,7 @@ enum TrashKind: String, Codable {
         case .wallpaper: return "photo.stack.fill"
         case .passcode: return "circle.grid.3x3.fill"
         case .walletBackup: return "creditcard.fill"
+        case .walletDesign: return "rectangle.stack.fill"
         }
     }
 }
@@ -44,6 +47,7 @@ struct TrashItem: Codable, Identifiable, Equatable {
     var walletCardID: String?
     var walletBackupName: String?
     var walletCardName: String?
+    var walletDesign: WalletSavedCard?
 }
 
 enum RecentlyDeletedManager {
@@ -191,6 +195,37 @@ enum RecentlyDeletedManager {
         }
     }
 
+    static func addWalletDesign(design: WalletSavedCard, fileURL: URL, previewImage: UIImage?) -> Bool {
+        guard fm.fileExists(atPath: fileURL.path) else { return false }
+        let id = UUID().uuidString
+        let itemDir = self.directory(for: id)
+        do {
+            try fm.createDirectory(at: itemDir, withIntermediateDirectories: true)
+            let payload = itemDir.appendingPathComponent("payload", isDirectory: true)
+            try fm.createDirectory(at: payload, withIntermediateDirectories: true)
+            let destination = payload.appendingPathComponent(design.fileName)
+            try fm.moveItem(at: fileURL, to: destination)
+            var preview = previewImage
+            if preview == nil {
+                preview = thumbnailImage(at: destination)
+            }
+            writePreview(preview, to: itemDir)
+            let item = TrashItem(
+                id: id,
+                kind: .walletDesign,
+                title: design.name,
+                subtitle: "",
+                deletedAt: Date(),
+                walletDesign: design
+            )
+            try save(item, in: itemDir)
+            return true
+        } catch {
+            try? fm.removeItem(at: itemDir)
+            return false
+        }
+    }
+
     // MARK: - Restore / delete
 
     static func restore(_ item: TrashItem) throws {
@@ -254,6 +289,32 @@ enum RecentlyDeletedManager {
                 throw NSError(domain: "JellyTrash", code: 1, userInfo: [NSLocalizedDescriptionKey: "Backup file is missing"])
             }
             try WalletInstaller.restoreBackupFile(cardID: cardID, name: name, sourceURL: source)
+        case .walletDesign:
+            guard let design = item.walletDesign else { return }
+            let vault = appSupport
+                .appendingPathComponent("Jelly", isDirectory: true)
+                .appendingPathComponent("WalletMyCards", isDirectory: true)
+            try fm.createDirectory(at: vault, withIntermediateDirectories: true)
+            let destination = vault.appendingPathComponent(design.fileName)
+            if fm.fileExists(atPath: destination.path) {
+                try fm.removeItem(at: destination)
+            }
+            let source = payload.appendingPathComponent(design.fileName)
+            if fm.fileExists(atPath: source.path) {
+                try fm.moveItem(at: source, to: destination)
+            }
+            let indexURL = vault.appendingPathComponent("index.json")
+            var list: [WalletSavedCard] = []
+            if let data = try? Data(contentsOf: indexURL),
+               let decoded = try? JSONDecoder().decode([WalletSavedCard].self, from: data) {
+                list = decoded
+            }
+            if !list.contains(where: { $0.id == design.id }) {
+                list.insert(design, at: 0)
+            }
+            if let data = try? JSONEncoder().encode(list) {
+                try? data.write(to: indexURL, options: .atomic)
+            }
         }
         try? fm.removeItem(at: itemDir)
     }

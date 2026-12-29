@@ -133,18 +133,22 @@ enum PosterBoardInstaller {
         }
         if let usedExt, usedExt.localizedCaseInsensitiveContains("CollectionsPoster") {
             // Drop duplicate copies left behind by earlier installs that wrote
-            // into both Collections providers, then clear the stale gallery list
-            // so PosterBoard rescans the store when its gallery opens.
+            // into both Collections providers.
             removeCopies(of: knownIDs, keeping: usedExt, engine: engine, extensionsRoot: extensionsRoot)
-            clearGalleryCache(engine: engine, storeRoot: storeRoot)
+        }
+        if !writtenIDs.isEmpty {
+            // Clear the stale gallery list and write the PosterBoard refresh
+            // flags so the gallery rescans the store and lists the new pack.
+            refreshPosterBoardState(engine: engine, container: container, storeRoot: storeRoot)
         }
         return PosterInstallReport(ids: writtenIDs, ext: usedExt, written: writtenIDs.count)
     }
 
     // MARK: - Gallery refresh
 
-    /// Empties PosterBoard's gallery listing cache so the next time the gallery
-    /// opens it rescans the descriptor store instead of reusing the old list.
+    /// Empties PosterBoard's gallery listing cache and sets its refresh flags so
+    /// the next time the gallery opens (after lock/unlock) it rescans the
+    /// descriptor store instead of reusing the old list.
     static func resetCollections(engine: Hotd0gCore) throws {
         let container = try findContainer(engine: engine)
         let version = extensionVersion(engine: engine, container: container)
@@ -153,7 +157,12 @@ enum PosterBoardInstaller {
             .appendingPathComponent("Application Support", isDirectory: true)
             .appendingPathComponent("PRBPosterExtensionDataStore", isDirectory: true)
             .appendingPathComponent(version, isDirectory: true)
+        refreshPosterBoardState(engine: engine, container: container, storeRoot: storeRoot)
+    }
+
+    private static func refreshPosterBoardState(engine: Hotd0gCore, container: URL, storeRoot: URL) {
         clearGalleryCache(engine: engine, storeRoot: storeRoot)
+        writePosterBoardRefreshFlags(engine: engine, container: container)
     }
 
     private static func clearGalleryCache(engine: Hotd0gCore, storeRoot: URL) {
@@ -164,6 +173,56 @@ enum PosterBoardInstaller {
             for item in items {
                 try? engine.removeItem(galleryCache.appendingPathComponent(item).path)
             }
+        }
+    }
+
+    /// Writes the unprotected preference keys PosterBoard checks when it loads
+    /// its descriptor store: reset the file protections and, on iOS 26.4+, keep
+    /// the modern Posters collections provider in the persisted provider list.
+    private static func writePosterBoardRefreshFlags(engine: Hotd0gCore, container: URL) {
+        let prefsDir = container
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Preferences", isDirectory: true)
+        try? engine.createDirectory(prefsDir.path)
+        let prefsFile = prefsDir.appendingPathComponent("com.apple.PosterBoard.unprotectedUserDefaults.plist")
+        var dict: [String: Any] = [:]
+        if let existing = try? engine.readFile(prefsFile.path),
+           let parsed = (try? PropertyListSerialization.propertyList(from: existing, options: [], format: nil)) as? [String: Any] {
+            dict = parsed
+        }
+        dict["PBF_LOCALE_DID_CHANGE"] = false
+        dict["PBF_RESET_FILE_PROTECTIONS"] = true
+
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let modernOS = os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4)
+        if modernOS {
+            var persisted = (dict["PersistedPosterContainerBundleIdentifiers"] as? [String]) ?? []
+            if !persisted.contains(collectionsModern) {
+                persisted.append(collectionsModern)
+            }
+            dict["PersistedPosterContainerBundleIdentifiers"] = persisted
+
+            let requiredMigrations = [
+                "com.apple.Posters.UnityPosterApp.ExtragalacticPoster",
+                "com.apple.Posters.WeatherPosterApp.WeatherPoster",
+                "com.apple.Posters.UnityPosterApp.Unity2025Poster",
+                "com.apple.Posters.UnityPosterApp.UnityPosterExtension",
+                "com.apple.Posters.UnityPosterApp.RhizomePoster",
+                "com.apple.Posters.KaleidoscopePosterApp.KaleidoscopePoster"
+            ]
+            var migrations = (dict["CompletedPosterBundleIdentifierMigrations"] as? [String]) ?? []
+            for migration in requiredMigrations where !migrations.contains(migration) {
+                migrations.append(migration)
+            }
+            dict["CompletedPosterBundleIdentifierMigrations"] = migrations
+        }
+
+        if let output = try? PropertyListSerialization.data(
+            fromPropertyList: dict,
+            format: .binary,
+            options: 0
+        ) {
+            try? engine.writeFile(prefsFile.path, data: output)
         }
     }
 

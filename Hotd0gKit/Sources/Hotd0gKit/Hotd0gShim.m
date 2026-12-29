@@ -603,6 +603,16 @@ static NSString *FPIDMake(NSString *blob, NSString *provider, NSString *domain, 
     return [NSString stringWithFormat:@"fp:/%@/%@/%@/%@", blob, provider, domain, item];
 }
 
+/// Exposed for the placeholder carrier: adds or replaces the bookmark's 0x2070
+/// FileProvider identifier record with `fpid`.
+NSData *hd_bookmark_set_fpid(NSData *bookmark, NSString *fpid) {
+    if (!bookmark.length || !fpid.length) return nil;
+    NSString *error = nil;
+    return RebuildWithKey(bookmark, 0x2070,
+                          [fpid dataUsingEncoding:NSUTF8StringEncoding],
+                          0x0101, NO, &error);
+}
+
 /// Reads the issued extension class straight out of the token. read-write is
 /// checked FIRST because "read" is a prefix of "read-write".
 static NSString *TokenClass(NSData *token) {

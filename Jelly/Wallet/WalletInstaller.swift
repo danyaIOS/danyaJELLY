@@ -125,6 +125,18 @@ enum WalletInstaller {
         saveManifest(manifest, cardID: cardID)
     }
 
+    /// Reads the card's current artwork PNG (the highest resolution one that
+    /// exists) so it can be saved as a design in «Мои карты».
+    static func readArtwork(cardID: String, core: Hotd0gCore) -> Data? {
+        let dir = cardsRoot + "/" + cardID + ".pkpass"
+        for name in artworkNames {
+            if let data = try? core.readFile(dir + "/" + name), !data.isEmpty {
+                return data
+            }
+        }
+        return nil
+    }
+
     @discardableResult
     static func apply(png: Data, cardID: String, core: Hotd0gCore) throws -> Int {
         let dir = cardsRoot + "/" + cardID + ".pkpass"

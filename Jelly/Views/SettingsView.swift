@@ -8,8 +8,15 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var loc: Localizer
+    @EnvironmentObject private var engine: Hotd0gEngine
     let onClose: () -> Void
     @State private var showLanguagePicker = false
+    @State private var siriStatusKey = ShortcutsAccess.currentKey
+    @State private var requestingSiri = false
+
+    private var showsSiriSection: Bool {
+        engine.failureKey == "siri" || (engine.phase != .active && siriStatusKey != "shortcuts_authorized")
+    }
 
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -37,6 +44,11 @@ struct SettingsView: View {
                                 }
                             )
                         ])
+                    }
+                    if showsSiriSection {
+                        section(icon: "mic.fill", titleKey: "shortcuts_title") {
+                            siriCard
+                        }
                     }
                     section(icon: "sparkles", titleKey: "settings_section_jelly") {
                         ToolMenuCard(entries: [
@@ -74,10 +86,48 @@ struct SettingsView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            siriStatusKey = ShortcutsAccess.currentKey
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            siriStatusKey = ShortcutsAccess.currentKey
+        }
         .sheet(isPresented: $showLanguagePicker) {
             LanguagePickerSheet()
                 .environmentObject(loc)
                 .jellySheetSmallDetent(height: 230)
+        }
+    }
+
+    private var siriCard: some View {
+        ToolMenuCard(entries: [
+            ToolMenuEntry(
+                icon: siriStatusKey == "shortcuts_not_determined" ? "mic.fill" : "gearshape.fill",
+                colors: JellyAccent.pair(.indigo),
+                title: loc.t(siriStatusKey == "shortcuts_not_determined" ? "shortcuts_request" : "shortcuts_open_settings"),
+                subtitle: loc.t("shortcuts_note"),
+                value: loc.t(siriStatusKey),
+                action: {
+                    JellyHaptics.soft()
+                    if siriStatusKey == "shortcuts_not_determined" {
+                        requestSiri()
+                    } else {
+                        ShortcutsAccess.openSettings()
+                    }
+                }
+            )
+        ])
+    }
+
+    private func requestSiri() {
+        guard !requestingSiri else { return }
+        requestingSiri = true
+        ShortcutsAccess.request { status in
+            requestingSiri = false
+            siriStatusKey = status
+            if status == "shortcuts_authorized" {
+                engine.activate()
+            }
         }
     }
 

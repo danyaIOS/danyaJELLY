@@ -67,6 +67,7 @@ final class Hotd0gCore: @unchecked Sendable {
     private var logLines: [String] = []
     private var carrierPrepared = false
     private var carrierAvailable = false
+    private var placeholderCarrierActive = false
     private var carrierLabel: String? = UserDefaults.standard.string(forKey: "jelly.carrier.label")
 
     private func setCarrierLabelLocked(_ label: String?) {
@@ -289,11 +290,51 @@ final class Hotd0gCore: @unchecked Sendable {
         }
         UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
         UserDefaults.standard.set(true, forKey: Hotd0gCore.carrierChosenKey)
+        placeholderCarrierActive = false
         setCarrierLabelLocked(url.lastPathComponent)
         carrierPrepared = true
         carrierAvailable = true
         note("carrier selected: \(url.path)")
         return (true, url.lastPathComponent)
+    }
+
+    /// Builds a carrier from the app's own Documents bookmark with a placeholder
+    /// FileProvider identifier. iOS 18+ sometimes attaches no FileProvider
+    /// identifier to the app's own file; siriactionsd accepts the forged
+    /// placeholder identifier anyway. The caller only keeps it when a real
+    /// folder grant succeeds.
+    private func preparePlaceholderCarrierLocked() -> Bool {
+        let docs = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
+        _ = prepareCarrierMarker()
+        var base: Data?
+        for options in [[], URL.BookmarkCreationOptions.minimalBookmark] {
+            if let data = try? URL(fileURLWithPath: docs).bookmarkData(
+                options: options,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            ) {
+                base = data
+                break
+            }
+        }
+        guard let base,
+              let forged = hd_bookmark_set_fpid(base, "fp:/jelly/com.apple.FileProvider.LocalStorage//") else {
+            note("placeholder carrier: could not forge the bookmark")
+            return false
+        }
+        hd_set_carrier(forged)
+        let status = dictionary(hd_carrier_status())
+        guard flag(status, "hasFpid") else {
+            hd_set_carrier(nil)
+            note("placeholder carrier: no FileProvider identifier")
+            return false
+        }
+        placeholderCarrierActive = true
+        carrierPrepared = true
+        carrierAvailable = true
+        setCarrierLabelLocked(nil)
+        note("placeholder carrier prepared")
+        return true
     }
 
     // MARK: - Connection & grants
@@ -522,39 +563,79 @@ final class Hotd0gCore: @unchecked Sendable {
                 note("signing: \(summary)")
             }
             if let appID = signing["applicationIdentifier"] as? String { identity["applicationIdentifier"] = appID }
+            let bundleMismatch = flag(signing, "bundleMismatch")
+                || (signing["summary"] as? String)?.contains("bundleMatch=NO") == true
 
             var libraryOK = false
             var containersOK = false
             var lastFailure: Hotd0gError?
-            do {
-                _ = try ensureAccess(to: "/private/var/mobile/Library", writable: true)
-                libraryOK = true
-                note("Library access granted")
-            } catch {
-                note("Library access failed: \(error.localizedDescription)")
-                lastFailure = (error as? Hotd0gError) ?? .grantFailed(error.localizedDescription)
+
+            func probe() {
+                libraryOK = false
+                containersOK = false
+                do {
+                    _ = try ensureAccess(to: "/private/var/mobile/Library", writable: true)
+                    libraryOK = true
+                    note("Library access granted")
+                } catch {
+                    note("Library access failed: \(error.localizedDescription)")
+                    lastFailure = (error as? Hotd0gError) ?? .grantFailed(error.localizedDescription)
+                }
+                do {
+                    _ = try ensureAccess(to: "/private/var/mobile/Containers/Data/Application", writable: true)
+                    containersOK = true
+                    note("Containers access granted")
+                } catch {
+                    note("Containers access failed: \(error.localizedDescription)")
+                    lastFailure = (error as? Hotd0gError) ?? .grantFailed(error.localizedDescription)
+                }
             }
-            do {
-                _ = try ensureAccess(to: "/private/var/mobile/Containers/Data/Application", writable: true)
-                containersOK = true
-                note("Containers access granted")
-            } catch {
-                note("Containers access failed: \(error.localizedDescription)")
-                lastFailure = (error as? Hotd0gError) ?? .grantFailed(error.localizedDescription)
+
+            probe()
+
+            // The Shortcuts service can restart after an interrupted
+            // connection; one quick retry recovers that transient failure.
+            if !(libraryOK || containersOK), !bundleMismatch, isTransientFailure(lastFailure) {
+                usleep(350_000)
+                note("retrying after a transient failure")
+                probe()
+            }
+
+            // iOS 18+ sometimes attaches no FileProvider identifier to the
+            // app's own Documents bookmark. A placeholder carrier works when
+            // the system has no real one; keep it only if it really opens the
+            // protected folders.
+            if !(libraryOK || containersOK), !bundleMismatch, needsPlaceholderCarrier(lastFailure) {
+                if preparePlaceholderCarrierLocked() {
+                    usleep(150_000)
+                    probe()
+                    if !(libraryOK || containersOK) {
+                        note("placeholder carrier did not open the folders")
+                        placeholderCarrierActive = false
+                        hd_set_carrier(nil)
+                        carrierAvailable = false
+                        carrierPrepared = false
+                    }
+                }
             }
 
             let ok = libraryOK || containersOK
-            let failure: Hotd0gError? = ok
-                ? nil
-                : (carrierAvailable
-                    ? (lastFailure ?? .grantFailed("No supported path could be opened"))
-                    : .missingCarrier)
+            let failure: Hotd0gError?
+            if ok {
+                failure = nil
+            } else if let lastFailure {
+                failure = lastFailure
+            } else if carrierAvailable {
+                failure = .grantFailed("No supported path could be opened")
+            } else {
+                failure = .missingCarrier
+            }
             return EngineActivationOutcome(
                 ok: ok,
                 identity: identity,
                 libraryOK: libraryOK,
                 containersOK: containersOK,
-                carrierOK: carrierAvailable,
+                carrierOK: carrierAvailable || placeholderCarrierActive,
                 carrierLabel: carrierLabel,
                 log: logLines,
                 failure: failure
@@ -567,12 +648,32 @@ final class Hotd0gCore: @unchecked Sendable {
                 identity: [:],
                 libraryOK: false,
                 containersOK: false,
-                carrierOK: carrierAvailable,
+                carrierOK: carrierAvailable || placeholderCarrierActive,
                 carrierLabel: carrierLabel,
                 log: logLines,
                 failure: failure
             )
         }
+    }
+
+    private func isTransientFailure(_ failure: Hotd0gError?) -> Bool {
+        guard let failure else { return false }
+        let lower = failure.localizedDescription.lowercased()
+        return lower.contains("interrupted")
+            || lower.contains("invalidated")
+            || lower.contains("no reply")
+            || lower.contains("timed out")
+            || lower.contains("not responding")
+            || lower.contains("4097")
+    }
+
+    private func needsPlaceholderCarrier(_ failure: Hotd0gError?) -> Bool {
+        guard !placeholderCarrierActive, let failure else { return false }
+        if case .missingCarrier = failure { return true }
+        let lower = failure.localizedDescription.lowercased()
+        return lower.contains("carrier")
+            || lower.contains("fpid")
+            || lower.contains("fileprovider")
     }
 }
 
@@ -694,6 +795,10 @@ final class Hotd0gEngine: ObservableObject {
             return
         }
         lastErrorDetail = outcome.failure?.localizedDescription
+        if outcome.identity["summary"]?.contains("bundleMatch=NO") == true {
+            phase = .failed("signing")
+            return
+        }
         if let failure = outcome.failure {
             switch failure {
             case .missingCarrier:
@@ -705,6 +810,15 @@ final class Hotd0gEngine: ObservableObject {
                     phase = .failed("signing")
                 } else {
                     phase = .failed("siri")
+                }
+            case .grantFailed(let detail):
+                let lower = detail.lowercased()
+                if lower.contains("carrier") || lower.contains("fpid") || lower.contains("fileprovider") {
+                    phase = .failed("carrier")
+                } else if detail.contains("4097") {
+                    phase = .failed("signing")
+                } else {
+                    phase = .failed("generic")
                 }
             default:
                 phase = .failed("generic")

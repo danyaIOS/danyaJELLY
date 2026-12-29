@@ -2,9 +2,9 @@
 //  DevicePlaqueView.swift
 //  Jelly
 //
-//  Hero plaque on the Home screen: shows the current iPhone drawn as a vector
-//  back panel in its real finish color, its model name, iOS version, color,
-//  and the hotd0g engine range. Tap expands screen size and release year.
+//  Hero plaque on the Home screen: shows the current iPhone with its official
+//  Apple product photo in its real finish color, its model name, iOS version,
+//  color and the hotd0g engine range. Tap expands screen size and release year.
 //
 
 import SwiftUI
@@ -24,17 +24,6 @@ struct DevicePlaqueView: View {
     private var hasSpecs: Bool { device.screen != nil || device.year != nil }
     private var motionAllowed: Bool {
         !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
-    }
-
-    private var lensCount: Int {
-        let name = device.modelName
-        if name.contains("Pro") { return 3 }
-        if name.contains("SE") || name.contains("16e") { return 1 }
-        if let year = device.year {
-            if year <= 2017 { return 1 }
-            return 2
-        }
-        return 2
     }
 
     private var colorText: String {
@@ -62,10 +51,11 @@ struct DevicePlaqueView: View {
     private var plaqueContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 16) {
-                PhoneBackArt(hex: finishHex, lensCount: lensCount)
-                    .shadow(color: finishColor.opacity(0.55), radius: 12, x: 0, y: 8)
+                DevicePhotoView(device: device)
+                    .frame(width: 68, height: 108)
+                    .shadow(color: finishColor.opacity(0.45), radius: 12, x: 0, y: 8)
                     .scaleEffect(floating ? 1.02 : 1)
-                    .rotationEffect(.degrees(floating ? 2.4 : -2.4))
+                    .rotationEffect(.degrees(floating ? 2.2 : -2.2))
                     .offset(y: floating ? -4 : 3)
                     .animation(
                         motionAllowed
@@ -318,119 +308,41 @@ struct DevicePlaqueView: View {
     }
 }
 
-// MARK: - Vector iPhone back
+// MARK: - Official Apple product photo
 
-private struct PhoneBackArt: View {
-    let hex: UInt32
-    let lensCount: Int
+private struct DevicePhotoView: View {
+    let device: DeviceIdentity
+    @State private var image: UIImage?
 
     var body: some View {
-        let w: CGFloat = 54
-        let h: CGFloat = 108
-        let module: CGFloat = 28
-        let lighter = Color(jellyHex: mixHex(hex, 0xFFFFFF, 0.26))
-        let darker = Color(jellyHex: mixHex(hex, 0x000000, 0.42))
-
-        return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [lighter, Color(jellyHex: hex), darker],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: w, height: h)
-
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.30), Color.clear, Color.white.opacity(0.07)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: w, height: h)
-
-            cameraModule(module: module)
-                .offset(x: 4.5, y: 4.5)
-
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.30), lineWidth: 0.8)
-                .frame(width: w, height: h)
-        }
-        .frame(width: w, height: h)
-    }
-
-    private func cameraModule(module: CGFloat) -> some View {
-        let radius = module * 0.3
-        return ZStack {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(jellyHex: mixHex(hex, 0xFFFFFF, 0.16)),
-                            Color(jellyHex: mixHex(hex, 0x000000, 0.5))
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.3), lineWidth: 0.8)
-
-            lens(markedAt: lensCenters(module: module))
-        }
-        .frame(width: module, height: module)
-    }
-
-    @ViewBuilder
-    private func lens(markedAt centers: [(CGFloat, CGFloat, CGFloat)]) -> some View {
-        ForEach(0..<centers.count, id: \.self) { index in
-            let entry = centers[index]
-            let cx = entry.0
-            let cy = entry.1
-            let d = entry.2
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [Color(white: 0.28), Color.black.opacity(0.95)],
-                            center: .center,
-                            startRadius: 0.5,
-                            endRadius: d * 0.55
-                        )
-                    )
-                Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.6)
-                Circle()
-                    .fill(Color.white.opacity(0.22))
-                    .frame(width: d * 0.24, height: d * 0.24)
-                    .offset(x: -d * 0.16, y: -d * 0.16)
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Color.clear
             }
-            .frame(width: d, height: d)
-            .position(x: cx, y: cy)
+        }
+        .task(id: taskKey) {
+            let store = DevicePhotoStore.shared
+            if let cached = store.cachedColoredImage(for: device) {
+                image = cached
+                return
+            }
+            if let bundled = store.bundledImage(for: device) {
+                image = bundled
+            }
+            if let colored = await store.loadColoredImage(for: device) {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    image = colored
+                }
+            }
         }
     }
 
-    private func lensCenters(module: CGFloat) -> [(CGFloat, CGFloat, CGFloat)] {
-        switch lensCount {
-        case 3:
-            let d = module * 0.27
-            return [
-                (module * 0.29, module * 0.29, d),
-                (module * 0.29, module * 0.71, d),
-                (module * 0.71, module * 0.50, d)
-            ]
-        case 2:
-            let d = module * 0.35
-            return [
-                (module * 0.31, module * 0.31, d),
-                (module * 0.69, module * 0.69, d)
-            ]
-        default:
-            let d = module * 0.44
-            return [(module * 0.5, module * 0.5, d)]
-        }
+    private var taskKey: String {
+        "\(device.identifier)|\(device.colorCode ?? "")|\(device.osVersion)"
     }
 }
 

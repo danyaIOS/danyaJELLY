@@ -31,6 +31,9 @@ struct DeviceIdentity {
     let finishHex: UInt32?
     let screen: Double?
     let year: Int?
+    /// Apple's finish code for images: cover glass hex and housing hex
+    /// ("3b3b3c-47ade5"), read from MobileGestalt when available.
+    let colorCode: String?
 }
 
 extension Color {
@@ -216,11 +219,22 @@ enum DeviceCatalog {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let osVersion = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
 
+        if isSimulator {
+            return DeviceIdentity(
+                identifier: identifier,
+                modelName: "iPhone 17 Pro",
+                osVersion: osVersion,
+                finishName: "Deep Blue",
+                finishHex: 0x2B3A55,
+                screen: 6.3,
+                year: 2025,
+                colorCode: nil
+            )
+        }
+
         var modelName = model?.name
         if modelName == nil {
-            if isSimulator {
-                modelName = "iPhone"
-            } else if let marketing = mgString("marketing-name"), !marketing.isEmpty {
+            if let marketing = mgString("marketing-name"), !marketing.isEmpty {
                 modelName = marketing
             } else if let art = mgString("ArtworkDeviceProductDescription"), !art.isEmpty {
                 modelName = art
@@ -233,21 +247,22 @@ enum DeviceCatalog {
         let palette = model?.finishes ?? genericFinishes
 
         var finish: DeviceFinish?
-        if isSimulator {
-            finish = DeviceFinish(name: "Midnight", hex: 0x2E3641)
-        } else {
-            var rgb = rgbFromNumber(mgAnswer("DeviceEnclosureRGBColor"))
-            if rgb == nil { rgb = rgbFromNumber(mgAnswer("DeviceRGBColor")) }
-            if let rgb {
-                finish = nearestFinish(to: rgb, in: palette)
-            } else if let rawColor = mgAnswer("DeviceEnclosureColor") ?? mgAnswer("DeviceColor") {
-                if let hexRGB = rgbFromColorValue(rawColor) {
-                    finish = nearestFinish(to: hexRGB, in: palette)
-                } else if let code = numericCode(from: rawColor) {
-                    finish = matchedFinish(forCode: code, in: palette)
-                }
+        var rgb = rgbFromNumber(mgAnswer("DeviceEnclosureRGBColor"))
+        if rgb == nil { rgb = rgbFromNumber(mgAnswer("DeviceRGBColor")) }
+        if let rgb {
+            finish = nearestFinish(to: rgb, in: palette)
+        } else if let rawColor = mgAnswer("DeviceEnclosureColor") ?? mgAnswer("DeviceColor") {
+            if let hexRGB = rgbFromColorValue(rawColor) {
+                finish = nearestFinish(to: hexRGB, in: palette)
+            } else if let code = numericCode(from: rawColor) {
+                finish = matchedFinish(forCode: code, in: palette)
             }
         }
+
+        let colorCode = mgColorCode(
+            glass: mgAnswer("DeviceCoverGlassColor"),
+            housing: mgAnswer("DeviceHousingColor")
+        )
 
         return DeviceIdentity(
             identifier: identifier,
@@ -256,8 +271,39 @@ enum DeviceCatalog {
             finishName: finish?.name,
             finishHex: finish?.hex ?? 0x2E3641,
             screen: model?.screen,
-            year: model?.year
+            year: model?.year,
+            colorCode: colorCode
         )
+    }
+
+    // MARK: - MobileGestalt color code
+
+    /// Apple's account image CDN identifies a finish by its cover glass and
+    /// housing hex colors, the two values MobileGestalt reports for the phone.
+    private static func mgColorCode(glass: Any?, housing: Any?) -> String? {
+        if let text = glass as? String {
+            let parts = text.lowercased().split(separator: "-").map(String.init)
+            if parts.count == 2, isValidHex(parts[0]), isValidHex(parts[1]) {
+                return "\(parts[0])-\(parts[1])"
+            }
+        }
+        guard let g = hexComponent(glass), let h = hexComponent(housing) else { return nil }
+        return "\(g)-\(h)"
+    }
+
+    private static func isValidHex(_ text: String) -> Bool {
+        text.count == 6 && UInt32(text, radix: 16) != nil
+    }
+
+    private static func hexComponent(_ value: Any?) -> String? {
+        if let text = value as? String {
+            let cleaned = text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+            return isValidHex(cleaned) ? cleaned : nil
+        }
+        if let number = value as? NSNumber {
+            return String(format: "%06x", number.uint32Value & 0xFFFFFF)
+        }
+        return nil
     }
 
     // MARK: - MobileGestalt

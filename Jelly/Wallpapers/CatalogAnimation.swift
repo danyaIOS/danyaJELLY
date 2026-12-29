@@ -2,57 +2,93 @@
 //  CatalogAnimation.swift
 //  Jelly
 //
-//  Lightweight animated preview playback for the wallpaper catalog.
-//  GIF previews are decoded once into a small set of downscaled frames and
-//  played by Core Animation on a single layer (CAKeyframeAnimation on
-//  `contents`), so the grid stays smooth and SwiftUI never redraws per frame.
+//  High-quality animated previews for the wallpaper catalog.
+//  A streaming player decodes GIF frames one by one in the background, uploads
+//  each frame into a GPU texture and renders the preview with Metal at the
+//  display refresh rate (up to 120Hz on ProMotion iPhones). Every pair of
+//  consecutive source frames is crossfaded on the GPU, and the render is
+//  sharpened at the view's native pixel resolution (up to 4K-class drawables
+//  on iPad), so previews stay smooth and crisp without keeping every frame in
+//  memory.
 //
 
 import UIKit
 import ImageIO
-import QuartzCore
+import Metal
+import MetalKit
 import SwiftUI
 
-final class CatalogAnimation {
-    let frames: [CGImage]
-    let keyTimes: [NSNumber]
-    let duration: TimeInterval
+// MARK: - GIF metadata
+
+final class CatalogGIF {
+    let data: Data
     let pixelSize: CGSize
-    let cost: Int
+    let frameCount: Int
+    let delays: [Double]
+    let totalDuration: Double
 
-    init?(frames: [CGImage], durations: [Double]) {
-        guard !frames.isEmpty else { return nil }
-        self.frames = frames
-        let safeDurations = durations.map { max(0.02, min($0, 1.0)) }
-        let total = max(0.05, safeDurations.reduce(0, +))
-        self.duration = min(total, 12.0)
-        var cumulative: [NSNumber] = []
-        var running = 0.0
-        for value in safeDurations {
-            // Discrete keyframes use the start time of each frame, so the last
-            // frame stays visible for its own share of the loop.
-            cumulative.append(NSNumber(value: min(0.999, running / total)))
-            running += value
+    init?(data: Data) {
+        guard !data.isEmpty else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+            return nil
         }
-        self.keyTimes = cumulative
-        self.pixelSize = CGSize(width: frames[0].width, height: frames[0].height)
-        var bytes = 0
-        for frame in frames {
-            bytes += frame.bytesPerRow * frame.height
+        let count = CGImageSourceGetCount(source)
+        guard count > 0 else { return nil }
+
+        var width = 0
+        var height = 0
+        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+            width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+            height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
         }
-        self.cost = max(bytes, 1)
+        if width == 0 || height == 0,
+           let first = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary) {
+            width = first.width
+            height = first.height
+        }
+        guard width > 0, height > 0 else { return nil }
+
+        var rawDelays: [Double] = []
+        if count == 1 {
+            rawDelays = [1.0]
+        } else {
+            rawDelays.reserveCapacity(count)
+            for index in 0..<count {
+                var delay = 0.1
+                if let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+                   let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
+                    let unclamped = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? NSNumber)?.doubleValue
+                    let clamped = (gif[kCGImagePropertyGIFDelayTime] as? NSNumber)?.doubleValue
+                    delay = unclamped ?? clamped ?? 0.1
+                }
+                rawDelays.append(delay < 0.02 ? 0.1 : delay)
+            }
+        }
+
+        let total = rawDelays.reduce(0, +)
+        let maxDuration = 12.0
+        if total > maxDuration, total > 0 {
+            let scale = maxDuration / total
+            rawDelays = rawDelays.map { max(0.02, $0 * scale) }
+        }
+
+        self.data = data
+        self.pixelSize = CGSize(width: width, height: height)
+        self.frameCount = count
+        self.delays = rawDelays
+        self.totalDuration = rawDelays.reduce(0, +)
     }
 }
 
-private final class CatalogAnimationBox {
-    let animation: CatalogAnimation
+private final class CatalogGIFBox {
+    let gif: CatalogGIF
 
-    init(_ animation: CatalogAnimation) {
-        self.animation = animation
+    init(_ gif: CatalogGIF) {
+        self.gif = gif
     }
 }
 
-/// Limits how many preview GIFs download and decode at the same time.
+/// Limits how many preview GIFs download at the same time.
 private actor CatalogLoadGate {
     static let shared = CatalogLoadGate(limit: 3)
     private let limit: Int
@@ -84,52 +120,48 @@ private actor CatalogLoadGate {
 }
 
 @MainActor
-final class CatalogAnimationLoader {
-    static let shared = CatalogAnimationLoader()
+final class CatalogGIFLoader {
+    static let shared = CatalogGIFLoader()
 
-    private let cache = NSCache<NSString, CatalogAnimationBox>()
-    private var inFlight: [String: Task<CatalogAnimation?, Never>] = [:]
+    private let cache = NSCache<NSString, CatalogGIFBox>()
+    private var inFlight: [String: Task<CatalogGIF?, Never>] = [:]
 
     private init() {
-        cache.countLimit = 80
-        cache.totalCostLimit = 80 * 1024 * 1024
+        cache.countLimit = 64
+        cache.totalCostLimit = 40 * 1024 * 1024
     }
 
-    func cachedAnimation(for url: URL, maxPixel: CGFloat, maxFrames: Int) -> CatalogAnimation? {
-        cache.object(forKey: cacheKey(url, maxPixel, maxFrames) as NSString)?.animation
+    func cachedGIF(for url: URL) -> CatalogGIF? {
+        cache.object(forKey: url.absoluteString as NSString)?.gif
     }
 
-    func animation(for url: URL, maxPixel: CGFloat, maxFrames: Int) async -> CatalogAnimation? {
-        let key = cacheKey(url, maxPixel, maxFrames)
-        if let cached = cache.object(forKey: key as NSString)?.animation {
+    func gif(for url: URL) async -> CatalogGIF? {
+        let key = url.absoluteString
+        if let cached = cache.object(forKey: key as NSString)?.gif {
             return cached
         }
         if let task = inFlight[key] {
             return await task.value
         }
-        let task = Task<CatalogAnimation?, Never> { [weak self] in
+        let task = Task<CatalogGIF?, Never> { [weak self] in
             await CatalogLoadGate.shared.acquire()
             let data = await Self.fetch(url)
-            var decoded: CatalogAnimation?
+            var gif: CatalogGIF?
             if let data {
-                decoded = await Task.detached(priority: .utility) {
-                    Self.decode(data: data, maxPixel: maxPixel, maxFrames: maxFrames)
+                gif = await Task.detached(priority: .utility) {
+                    CatalogGIF(data: data)
                 }.value
             }
             await CatalogLoadGate.shared.release()
-            if let decoded, let self {
-                self.cache.setObject(CatalogAnimationBox(decoded), forKey: key as NSString, cost: decoded.cost)
+            if let gif, let self {
+                self.cache.setObject(CatalogGIFBox(gif), forKey: key as NSString, cost: gif.data.count)
             }
-            return decoded
+            return gif
         }
         inFlight[key] = task
         let result = await task.value
         inFlight[key] = nil
         return result
-    }
-
-    private func cacheKey(_ url: URL, _ maxPixel: CGFloat, _ maxFrames: Int) -> String {
-        "\(url.absoluteString)|\(Int(maxPixel))|\(maxFrames)"
     }
 
     private nonisolated static func fetch(_ url: URL) async -> Data? {
@@ -141,215 +173,410 @@ final class CatalogAnimationLoader {
               !data.isEmpty else { return nil }
         return data
     }
+}
 
-    private nonisolated static func decode(data: Data, maxPixel: CGFloat, maxFrames: Int) -> CatalogAnimation? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            return nil
+// MARK: - Metal pipeline
+
+final class CatalogMetal {
+    static let shared: CatalogMetal? = CatalogMetal()
+
+    let device: MTLDevice
+    let queue: MTLCommandQueue
+    let pipeline: MTLRenderPipelineState
+    let sampler: MTLSamplerState
+
+    private init?() {
+        guard let device = MTLCreateSystemDefaultDevice(),
+              let queue = device.makeCommandQueue() else { return nil }
+        let shaderSource = """
+        #include <metal_stdlib>
+        using namespace metal;
+
+        struct VOut {
+            float4 position [[position]];
+            float2 uv;
+        };
+
+        struct Uniforms {
+            float phase;
+            float hasNext;
+            float2 texSize;
+            float2 uvScale;
+            float fitMode;
+            float pad;
+        };
+
+        vertex VOut catalogVertex(uint vid [[vertex_id]]) {
+            float2 pos = float2((vid == 1) ? 3.0 : -1.0, (vid == 2) ? 3.0 : -1.0);
+            VOut out;
+            out.position = float4(pos, 0.0, 1.0);
+            out.uv = float2((pos.x + 1.0) * 0.5, 1.0 - (pos.y + 1.0) * 0.5);
+            return out;
         }
-        let count = CGImageSourceGetCount(source)
-        guard count > 0 else { return nil }
 
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: false,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel
-        ]
-
-        if count == 1 {
-            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-            return CatalogAnimation(frames: [cg], durations: [1.0])
+        float4 sharpenedSample(texture2d<float> tex, sampler s, float2 uv, float2 px) {
+            float4 c = tex.sample(s, uv);
+            float4 n = tex.sample(s, uv + float2(px.x, 0.0));
+            float4 p = tex.sample(s, uv - float2(px.x, 0.0));
+            float4 q = tex.sample(s, uv + float2(0.0, px.y));
+            float4 r = tex.sample(s, uv - float2(0.0, px.y));
+            float4 blur = (n + p + q + r) * 0.25;
+            return clamp(c + (c - blur) * 0.35, 0.0, 1.0);
         }
 
-        let chosen: [Int]
-        if count <= maxFrames {
-            chosen = Array(0..<count)
-        } else {
-            var indices = Set<Int>()
-            for i in 0..<maxFrames {
-                let index = min(count - 1, Int(Double(i) * Double(count) / Double(maxFrames)))
-                indices.insert(index)
+        fragment float4 catalogFragment(VOut in [[stage_in]],
+                                        constant Uniforms &u [[buffer(0)]],
+                                        texture2d<float> texA [[texture(0)]],
+                                        texture2d<float> texB [[texture(1)]],
+                                        sampler samp [[sampler(0)]]) {
+            float2 uv = in.uv;
+            if (u.fitMode > 0.5) {
+                uv = 0.5 + (uv - 0.5) / u.uvScale;
+                if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+                    return float4(0.0, 0.0, 0.0, 0.0);
+                }
+            } else {
+                uv = 0.5 + (uv - 0.5) * u.uvScale;
             }
-            chosen = indices.sorted()
+            float2 px = 1.0 / u.texSize;
+            float4 a = sharpenedSample(texA, samp, uv, px);
+            float4 result = a;
+            if (u.hasNext > 0.5) {
+                float4 b = sharpenedSample(texB, samp, uv, px);
+                result = mix(a, b, clamp(u.phase, 0.0, 1.0));
+            }
+            return result;
         }
+        """
+        guard let library = try? device.makeLibrary(source: shaderSource, options: nil),
+              let vertexFunction = library.makeFunction(name: "catalogVertex"),
+              let fragmentFunction = library.makeFunction(name: "catalogFragment") else { return nil }
 
-        var frames: [CGImage] = []
-        var durations: [Double] = []
-        let baseGap = max(1, count / max(maxFrames, 1))
-        for (position, index) in chosen.enumerated() {
-            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { continue }
-            frames.append(cg)
-            let nextIndex = position + 1 < chosen.count ? chosen[position + 1] : min(count, index + baseGap)
-            let gap = max(1, nextIndex - index)
-            durations.append(frameDuration(source: source, index: index) * Double(gap))
-        }
-        guard !frames.isEmpty else { return nil }
-        return CatalogAnimation(frames: frames, durations: durations)
-    }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertexFunction
+        descriptor.fragmentFunction = fragmentFunction
+        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        descriptor.colorAttachments[0].isBlendingEnabled = true
+        descriptor.colorAttachments[0].rgbBlendOperation = .add
+        descriptor.colorAttachments[0].alphaBlendOperation = .add
+        descriptor.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+        descriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        descriptor.colorAttachments[0].sourceAlphaBlendFactor = .one
+        descriptor.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
 
-    private nonisolated static func frameDuration(source: CGImageSource, index: Int) -> Double {
-        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
-              let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any] else { return 0.1 }
-        let unclamped = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? NSNumber)?.doubleValue
-        let clamped = (gif[kCGImagePropertyGIFDelayTime] as? NSNumber)?.doubleValue
-        let delay = unclamped ?? clamped ?? 0.1
-        return delay < 0.02 ? 0.1 : delay
+        let samplerDescriptor = MTLSamplerDescriptor()
+        samplerDescriptor.minFilter = .linear
+        samplerDescriptor.magFilter = .linear
+        samplerDescriptor.mipFilter = .notMipmapped
+        samplerDescriptor.sAddressMode = .clampToEdge
+        samplerDescriptor.tAddressMode = .clampToEdge
+        guard let sampler = device.makeSamplerState(descriptor: samplerDescriptor) else { return nil }
+
+        self.device = device
+        self.queue = queue
+        self.pipeline = pipeline
+        self.sampler = sampler
     }
 }
 
-// MARK: - Core Animation powered view
+private struct CatalogUniforms {
+    var phase: Float
+    var hasNext: Float
+    var texWidth: Float
+    var texHeight: Float
+    var uvScaleX: Float
+    var uvScaleY: Float
+    var fitMode: Float
+    var pad: Float = 0
+}
 
-/// Plays a sequence of decoded frames as a continuous crossfade: the bottom
-/// layer steps through the source frames while a second layer holds the next
-/// frame and fades in linearly over the whole frame interval. Core Animation
-/// composites the blend at the display refresh rate (up to 120Hz on ProMotion
-/// iPhones), so playback stays completely smooth even when the preview GIF
-/// only has 10–20 frames per second.
-final class GIFLayerView: UIView {
-    private let baseLayer = CALayer()
-    private let fadeLayer = CALayer()
+// MARK: - Streaming player view
 
-    private let baseKey = "jelly.catalog.base"
-    private let fadeContentsKey = "jelly.catalog.fade.contents"
-    private let fadeOpacityKey = "jelly.catalog.fade.opacity"
+final class CatalogPlayerView: MTKView, MTKViewDelegate {
+    private var gif: CatalogGIF?
+    private var fill = true
+    private var generation = 0
 
-    private var currentKey: String?
-    private var currentAnimation: CatalogAnimation?
-    private var currentFill = true
+    private let decodeQueue = DispatchQueue(label: "jelly.catalog.gif.decode", qos: .userInitiated)
+    private var uploadBuffer = [UInt8]()
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    private var textures: [MTLTexture?] = [nil, nil]
+    private var currentSlot = 0
+    private var nextSlot = 1
+    private var currentIndex = 0
+    private var nextIndex = 0
+    private var currentReady = false
+    private var nextReady = false
+    private var decodeInFlight = false
+    private var frameStart: CFTimeInterval = 0
+    private var phase: Float = 0
+
+    override init(frame: CGRect, device: MTLDevice?) {
+        super.init(frame: frame, device: device)
+        framebufferOnly = true
+        isOpaque = false
         backgroundColor = .clear
-        clipsToBounds = true
-        isUserInteractionEnabled = false
-        baseLayer.masksToBounds = true
-        fadeLayer.masksToBounds = true
-        fadeLayer.opacity = 0
-        layer.addSublayer(baseLayer)
-        layer.addSublayer(fadeLayer)
+        clearColor = MTLClearColorMake(0, 0, 0, 0)
+        colorPixelFormat = .bgra8Unorm
+        enableSetNeedsDisplay = false
+        isPaused = true
+        preferredFramesPerSecond = 60
+        autoResizeDrawable = true
+        delegate = self
     }
 
-    required init?(coder: NSCoder) {
+    required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        baseLayer.frame = bounds
-        fadeLayer.frame = bounds
-        CATransaction.commit()
-    }
-
-    func setAnimation(_ animation: CatalogAnimation?, fill: Bool) {
-        let key: String?
-        if let animation, let first = animation.frames.first {
-            key = "\(ObjectIdentifier(first).hashValue)-\(animation.frames.count)-\(fill)"
-        } else {
-            key = nil
-        }
-        if key == currentKey { return }
-        currentKey = key
-        currentAnimation = animation
-        currentFill = fill
-        apply()
-    }
-
-    private func removeAnimations() {
-        baseLayer.removeAnimation(forKey: baseKey)
-        fadeLayer.removeAnimation(forKey: fadeContentsKey)
-        fadeLayer.removeAnimation(forKey: fadeOpacityKey)
-    }
-
-    private func apply() {
-        removeAnimations()
-        let gravity: CALayerContentsGravity = currentFill ? .resizeAspectFill : .resizeAspect
-        baseLayer.contentsGravity = gravity
-        fadeLayer.contentsGravity = gravity
-        fadeLayer.opacity = 0
-        guard let animation = currentAnimation, let first = animation.frames.first else {
-            baseLayer.contents = nil
-            fadeLayer.contents = nil
+    func setGIF(_ newGIF: CatalogGIF?, fill: Bool) {
+        if self.gif === newGIF {
+            if self.fill != fill {
+                self.fill = fill
+                if window != nil { isPaused = false }
+            }
             return
         }
-        let frames = animation.frames
-        baseLayer.contents = first
-        fadeLayer.contents = frames.count > 1 ? frames[1] : first
-        guard frames.count > 1, window != nil else { return }
-
-        // Bottom layer: current source frame held for its time slot.
-        let baseAnimation = CAKeyframeAnimation(keyPath: "contents")
-        baseAnimation.values = frames
-        baseAnimation.keyTimes = animation.keyTimes
-        baseAnimation.duration = animation.duration
-        baseAnimation.repeatCount = .infinity
-        baseAnimation.calculationMode = .discrete
-        baseAnimation.isRemovedOnCompletion = false
-        baseLayer.add(baseAnimation, forKey: baseKey)
-
-        // Top layer: next source frame (wraps to the first frame at the end).
-        var shifted = Array(frames.dropFirst())
-        shifted.append(first)
-        let fadeContents = CAKeyframeAnimation(keyPath: "contents")
-        fadeContents.values = shifted
-        fadeContents.keyTimes = animation.keyTimes
-        fadeContents.duration = animation.duration
-        fadeContents.repeatCount = .infinity
-        fadeContents.calculationMode = .discrete
-        fadeContents.isRemovedOnCompletion = false
-        fadeLayer.add(fadeContents, forKey: fadeContentsKey)
-
-        // Opacity ramps from 0 to 1 during every frame interval and snaps back
-        // at the frame boundary, producing a continuous crossfade between the
-        // current and the next frame at the display refresh rate.
-        let starts = animation.keyTimes.map { $0.doubleValue }
-        let epsilon = 0.00008
-        var times: [NSNumber] = []
-        var values: [NSNumber] = []
-        for index in starts.indices {
-            let start = starts[index]
-            let nextStart = index + 1 < starts.count ? starts[index + 1] : 1.0
-            times.append(NSNumber(value: start))
-            values.append(0)
-            let rampEnd = max(start, min(1.0, nextStart - epsilon))
-            times.append(NSNumber(value: rampEnd))
-            values.append(1)
+        self.gif = newGIF
+        self.fill = fill
+        generation += 1
+        let gen = generation
+        textures = [nil, nil]
+        currentSlot = 0
+        nextSlot = 1
+        currentIndex = 0
+        nextIndex = 0
+        currentReady = false
+        nextReady = false
+        decodeInFlight = false
+        phase = 0
+        guard let newGIF, newGIF.frameCount > 0 else {
+            isPaused = true
+            return
         }
-        times.append(NSNumber(value: 1.0))
-        values.append(1)
+        let startIndex = 0
+        requestDecode(index: startIndex, slot: 0, asCurrent: true, generation: gen, sourceGIF: newGIF)
+        isPaused = window == nil
+    }
 
-        let opacity = CAKeyframeAnimation(keyPath: "opacity")
-        opacity.values = values
-        opacity.keyTimes = times
-        opacity.duration = animation.duration
-        opacity.repeatCount = .infinity
-        opacity.calculationMode = .linear
-        opacity.isRemovedOnCompletion = false
-        fadeLayer.add(opacity, forKey: fadeOpacityKey)
+    func shutdown() {
+        generation += 1
+        isPaused = true
+        gif = nil
+        textures = [nil, nil]
+        currentReady = false
+        nextReady = false
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
-            removeAnimations()
-        } else if baseLayer.animation(forKey: baseKey) == nil {
-            apply()
+            isPaused = true
+        } else if gif != nil {
+            isPaused = false
+            if !currentReady && !decodeInFlight {
+                let gen = generation
+                requestDecode(index: 0, slot: 0, asCurrent: true, generation: gen, sourceGIF: gif)
+            }
+        }
+    }
+
+    private func requestDecode(index: Int, slot: Int, asCurrent: Bool, generation gen: Int, sourceGIF: CatalogGIF?) {
+        guard let gif = sourceGIF, let device = device, !decodeInFlight else { return }
+        decodeInFlight = true
+        let data = gif.data
+        let targetIndex = max(0, min(index, gif.frameCount - 1))
+
+        decodeQueue.async { [weak self] in
+            guard let self else { return }
+            var texture: MTLTexture?
+            if let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+               let cgImage = CGImageSourceCreateImageAtIndex(source, targetIndex, [kCGImageSourceShouldCache: false] as CFDictionary) {
+                texture = self.makeTexture(from: cgImage, device: device)
+            }
+            DispatchQueue.main.async {
+                guard self.generation == gen else { return }
+                self.decodeInFlight = false
+                guard let texture else {
+                    if asCurrent {
+                        self.currentReady = false
+                    }
+                    return
+                }
+                self.textures[slot] = texture
+                if asCurrent {
+                    self.currentIndex = targetIndex
+                    self.currentSlot = slot
+                    self.currentReady = true
+                    self.frameStart = CACurrentMediaTime()
+                    self.phase = 0
+                    if gif.frameCount > 1 {
+                        let upcoming = (targetIndex + 1) % gif.frameCount
+                        self.nextIndex = upcoming
+                        self.nextSlot = 1 - slot
+                        self.nextReady = false
+                        self.requestDecode(index: upcoming, slot: self.nextSlot, asCurrent: false, generation: gen, sourceGIF: gif)
+                    }
+                } else {
+                    self.nextReady = true
+                }
+            }
+        }
+    }
+
+    private func makeTexture(from image: CGImage, device: MTLDevice) -> MTLTexture? {
+        let width = image.width
+        let height = image.height
+        guard width > 0, height > 0 else { return nil }
+        let bytesPerRow = width * 4
+        let needed = bytesPerRow * height
+        if uploadBuffer.count < needed {
+            uploadBuffer = [UInt8](repeating: 0, count: needed)
+        }
+        let drawn: Bool = uploadBuffer.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        descriptor.usage = .shaderRead
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        uploadBuffer.withUnsafeBytes { buffer in
+            if let base = buffer.baseAddress {
+                texture.replace(
+                    region: MTLRegionMake2D(0, 0, width, height),
+                    mipmapLevel: 0,
+                    withBytes: base,
+                    bytesPerRow: bytesPerRow
+                )
+            }
+        }
+        return texture
+    }
+
+    // MARK: MTKViewDelegate
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) {
+        guard let metal = CatalogMetal.shared,
+              let gif = gif,
+              currentReady,
+              let passDescriptor = currentRenderPassDescriptor,
+              let drawable = currentDrawable else { return }
+
+        let now = CACurrentMediaTime()
+        let delay = gif.delays[min(currentIndex, max(gif.delays.count - 1, 0))]
+        var elapsed = now - frameStart
+        if elapsed >= delay {
+            if gif.frameCount > 1 && nextReady {
+                currentIndex = nextIndex
+                currentSlot = nextSlot
+                nextSlot = 1 - currentSlot
+                nextReady = false
+                frameStart = now
+                elapsed = 0
+                phase = 0
+                let upcoming = (currentIndex + 1) % gif.frameCount
+                nextIndex = upcoming
+                requestDecode(index: upcoming, slot: nextSlot, asCurrent: false, generation: generation, sourceGIF: gif)
+            } else {
+                phase = 0
+                elapsed = 0
+            }
+        }
+        if let currentTexture = textures[currentSlot] {
+            let texA: MTLTexture = currentTexture
+            let texB: MTLTexture = nextReady ? (textures[nextSlot] ?? texA) : texA
+            if nextReady && gif.frameCount > 1 {
+                phase = Float(min(1.0, max(0.0, elapsed / max(delay, 0.02))))
+            } else {
+                phase = 0
+            }
+
+            guard let commandBuffer = metal.queue.makeCommandBuffer(),
+                  let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDescriptor) else { return }
+            encoder.setRenderPipelineState(metal.pipeline)
+            encoder.setFragmentTexture(texA, index: 0)
+            encoder.setFragmentTexture(texB, index: 1)
+            encoder.setFragmentSamplerState(metal.sampler, index: 0)
+
+            let drawableWidth = max(Float(drawableSize.width), 1)
+            let drawableHeight = max(Float(drawableSize.height), 1)
+            let viewAspect = drawableWidth / drawableHeight
+            let texAspect = Float(texA.width) / Float(max(texA.height, 1))
+            var scaleX: Float = 1
+            var scaleY: Float = 1
+            if fill {
+                if viewAspect > texAspect {
+                    scaleY = texAspect / viewAspect
+                } else {
+                    scaleX = viewAspect / texAspect
+                }
+            } else {
+                if viewAspect > texAspect {
+                    scaleX = texAspect / viewAspect
+                } else {
+                    scaleY = viewAspect / texAspect
+                }
+            }
+            var uniforms = CatalogUniforms(
+                phase: phase,
+                hasNext: (nextReady && gif.frameCount > 1) ? 1 : 0,
+                texWidth: Float(texA.width),
+                texHeight: Float(texA.height),
+                uvScaleX: scaleX,
+                uvScaleY: scaleY,
+                fitMode: fill ? 0 : 1
+            )
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<CatalogUniforms>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+        } else {
+            passDescriptor.colorAttachments[0].loadAction = .clear
+            if let commandBuffer = metal.queue.makeCommandBuffer(),
+               let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDescriptor) {
+                encoder.endEncoding()
+                commandBuffer.present(drawable)
+                commandBuffer.commit()
+            }
         }
     }
 }
 
 struct CatalogGIFView: UIViewRepresentable {
-    let animation: CatalogAnimation?
+    let gif: CatalogGIF?
     var fill: Bool = true
 
-    func makeUIView(context: Context) -> GIFLayerView {
-        let view = GIFLayerView()
-        view.isUserInteractionEnabled = false
-        return view
+    func makeUIView(context: Context) -> CatalogPlayerView {
+        CatalogPlayerView(frame: .zero, device: CatalogMetal.shared?.device)
     }
 
-    func updateUIView(_ uiView: GIFLayerView, context: Context) {
-        uiView.setAnimation(animation, fill: fill)
+    func updateUIView(_ uiView: CatalogPlayerView, context: Context) {
+        uiView.setGIF(gif, fill: fill)
+    }
+
+    static func dismantleUIView(_ uiView: CatalogPlayerView, coordinator: ()) {
+        uiView.shutdown()
     }
 }

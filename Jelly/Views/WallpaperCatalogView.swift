@@ -243,7 +243,7 @@ private struct CatalogCell: View {
     let item: WallpaperCatalogItem
     let inLibrary: Bool
     let onTap: () -> Void
-    @State private var animation: CatalogAnimation?
+    @State private var gif: CatalogGIF?
 
     var body: some View {
         Button(action: onTap) {
@@ -261,8 +261,8 @@ private struct CatalogCell: View {
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
-                                if let animation {
-                                    CatalogGIFView(animation: animation, fill: true)
+                                if let gif {
+                                    CatalogGIFView(gif: gif, fill: true)
                                 } else {
                                     ProgressView()
                                         .tint(.white.opacity(0.45))
@@ -300,12 +300,12 @@ private struct CatalogCell: View {
         .buttonStyle(JellyPressableStyle(scale: 0.96, hapticOnPress: false))
         .task(id: item.previewURL?.absoluteString ?? item.id) {
             guard let url = item.previewURL else { return }
-            if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 140, maxFrames: 36) {
-                animation = cached
+            if let cached = CatalogGIFLoader.shared.cachedGIF(for: url) {
+                gif = cached
                 return
             }
-            if let loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 140, maxFrames: 36) {
-                animation = loaded
+            if let loaded = await CatalogGIFLoader.shared.gif(for: url) {
+                gif = loaded
             }
         }
     }
@@ -320,7 +320,7 @@ private struct CatalogDetailSheet: View {
     let item: WallpaperCatalogItem
     @Environment(\.dismiss) private var dismiss
 
-    @State private var animation: CatalogAnimation?
+    @State private var gif: CatalogGIF?
     @State private var previewLoading = true
     @State private var remoteSize: Int64?
     @State private var sizeLoading = true
@@ -345,8 +345,8 @@ private struct CatalogDetailSheet: View {
     }
 
     private var previewAspect: CGFloat {
-        if let animation, animation.pixelSize.height > 0 {
-            let ratio = animation.pixelSize.width / animation.pixelSize.height
+        if let gif, gif.pixelSize.height > 0 {
+            let ratio = gif.pixelSize.width / gif.pixelSize.height
             return max(0.32, min(1.4, ratio))
         }
         return 9.0 / 19.5
@@ -454,8 +454,8 @@ private struct CatalogDetailSheet: View {
                         endPoint: .bottomTrailing
                     )
                 )
-            if let animation {
-                CatalogGIFView(animation: animation, fill: false)
+            if let gif {
+                CatalogGIFView(gif: gif, fill: false)
             } else if previewLoading {
                 ProgressView().tint(.white)
             } else {
@@ -533,15 +533,15 @@ private struct CatalogDetailSheet: View {
             sizeLoading = false
         }
         Task {
-            var loaded: CatalogAnimation?
+            var loaded: CatalogGIF?
             if let url = item.previewURL {
-                if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 380, maxFrames: 48) {
+                if let cached = CatalogGIFLoader.shared.cachedGIF(for: url) {
                     loaded = cached
                 } else {
-                    loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 380, maxFrames: 48)
+                    loaded = await CatalogGIFLoader.shared.gif(for: url)
                 }
             }
-            animation = loaded
+            gif = loaded
             previewLoading = false
         }
         Task {

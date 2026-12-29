@@ -315,6 +315,7 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
     override init(frame: CGRect, device: MTLDevice?) {
         super.init(frame: frame, device: device)
         framebufferOnly = true
+        presentsWithTransaction = true
         isOpaque = false
         backgroundColor = .clear
         clearColor = MTLClearColorMake(0, 0, 0, 0)

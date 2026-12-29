@@ -261,9 +261,10 @@ private struct CatalogCell: View {
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
-                                if let gif {
-                                    CatalogGIFView(gif: gif, fill: true)
-                                } else {
+                                CatalogGIFView(gif: gif, fill: true)
+                                    .opacity(gif == nil ? 0 : 1)
+                                    .animation(.easeInOut(duration: 0.2), value: gif == nil)
+                                if gif == nil {
                                     ProgressView()
                                         .tint(.white.opacity(0.45))
                                         .scaleEffect(0.65)

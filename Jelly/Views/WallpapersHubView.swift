@@ -49,13 +49,13 @@ struct WallpapersHubView: View {
             switch screen {
             case .hub:
                 hubScreen
-                    .transition(.opacity.combined(with: .move(edge: .leading)))
+                    .transition(.opacity.combined(with: .scale(scale: 1.012)))
             case .library:
                 WallpaperLibraryView(onBack: { go(.hub) })
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    .transition(.opacity.combined(with: .scale(scale: 1.012)))
             case .catalog:
                 WallpaperCatalogView(onBack: { go(.hub) })
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    .transition(.opacity.combined(with: .scale(scale: 1.012)))
             }
         }
         .preferredColorScheme(.dark)
@@ -100,7 +100,7 @@ struct WallpapersHubView: View {
 
     private func go(_ target: Screen) {
         JellyHaptics.selection()
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+        withAnimation(.easeInOut(duration: 0.22)) {
             screen = target
         }
     }

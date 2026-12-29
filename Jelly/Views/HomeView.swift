@@ -18,6 +18,7 @@ struct HomeView: View {
     @State private var entered = false
     @State private var showEngine = false
     @State private var showWallpapers = false
+    @State private var showPasscode = false
     @State private var comingSoon: ComingSoonItem?
 
     var body: some View {
@@ -75,6 +76,11 @@ struct HomeView: View {
                 .environmentObject(loc)
                 .environmentObject(engine)
                 .environmentObject(store)
+        }
+        .fullScreenCover(isPresented: $showPasscode) {
+            PasscodeHubView(onClose: { showPasscode = false })
+                .environmentObject(loc)
+                .environmentObject(engine)
         }
         .sheet(item: $comingSoon) { item in
             ComingSoonSheet(item: item)
@@ -143,7 +149,7 @@ struct HomeView: View {
                 title: loc.t("home_passcode_title"),
                 subtitle: loc.t("home_passcode_sub")
             ) {
-                presentComingSoon(titleKey: "home_passcode_title", icon: "circle.grid.3x3.fill", colors: JellyAccent.pair(.indigo))
+                showPasscode = true
             }
         }
     }

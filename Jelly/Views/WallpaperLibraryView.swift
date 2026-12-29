@@ -1,5 +1,5 @@
 //
-//  WallpapersView.swift
+//  WallpaperLibraryView.swift
 //  Jelly
 //
 
@@ -7,11 +7,11 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-struct WallpapersView: View {
+struct WallpaperLibraryView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
-    let onClose: () -> Void
+    let onBack: () -> Void
     @State private var showImporter = false
     @State private var deleteConfirmID: String?
 
@@ -25,30 +25,26 @@ struct WallpapersView: View {
     }
 
     var body: some View {
-        ZStack {
-            JellyBackground(animated: false)
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    header
-                    importButton
-                    if store.packs.isEmpty {
-                        emptyState
-                    } else {
-                        LazyVGrid(columns: gridColumns, spacing: 14) {
-                            ForEach(store.packs) { pack in
-                                wallpaperTile(pack)
-                            }
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 16) {
+                header
+                importButton
+                if store.packs.isEmpty {
+                    emptyState
+                } else {
+                    LazyVGrid(columns: gridColumns, spacing: 14) {
+                        ForEach(store.packs) { pack in
+                            wallpaperTile(pack)
                         }
                     }
-                    noteFooter
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
-                .padding(.bottom, 24)
+                noteFooter
             }
-            .jellyReveal()
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 24)
         }
-        .preferredColorScheme(.dark)
+        .jellyReveal()
         .sheet(isPresented: $showImporter) {
             DocumentPicker(
                 contentTypes: [tendiesType, .zip],
@@ -68,7 +64,7 @@ struct WallpapersView: View {
         HStack(alignment: .top, spacing: 12) {
             Button {
                 JellyHaptics.soft()
-                onClose()
+                onBack()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .bold))
@@ -81,9 +77,11 @@ struct WallpapersView: View {
             .accessibilityLabel(loc.t("common_back"))
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(loc.t("wallpapers_title"))
-                        .font(.system(size: 34, weight: .black, design: .rounded))
+                    Text(loc.t("wallpapers_library_title"))
+                        .font(.system(size: 30, weight: .black, design: .rounded))
                         .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Spacer()
                     if !store.packs.isEmpty {
                         StatusPill(

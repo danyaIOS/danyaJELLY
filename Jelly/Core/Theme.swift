@@ -245,6 +245,15 @@ extension View {
         }
     }
 
+    @ViewBuilder
+    func jellySheetLarge() -> some View {
+        if #available(iOS 16.0, *) {
+            self.presentationDetents([.large]).presentationDragIndicator(.visible)
+        } else {
+            self
+        }
+    }
+
     /// Applies the Jelly glass surface: Liquid Glass on iOS 26+, cheap solid gradient below.
     @ViewBuilder
     func jellyGlass(cornerRadius: CGFloat = 28, tint: Color? = nil) -> some View {

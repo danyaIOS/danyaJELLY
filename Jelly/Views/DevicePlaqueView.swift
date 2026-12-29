@@ -17,7 +17,6 @@ struct DevicePlaqueView: View {
     @State private var expanded = false
     @State private var glow = false
     @State private var shimmer = false
-    @State private var floating = false
 
     private var finishHex: UInt32 { device.finishHex ?? 0x2E3641 }
     private var finishColor: Color { Color(jellyHex: finishHex) }
@@ -51,18 +50,7 @@ struct DevicePlaqueView: View {
     private var plaqueContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 16) {
-                DevicePhotoView(device: device)
-                    .frame(width: 68, height: 108)
-                    .shadow(color: finishColor.opacity(0.45), radius: 12, x: 0, y: 8)
-                    .scaleEffect(floating ? 1.02 : 1)
-                    .rotationEffect(.degrees(floating ? 2.2 : -2.2))
-                    .offset(y: floating ? -4 : 3)
-                    .animation(
-                        motionAllowed
-                            ? .easeInOut(duration: 4.2).repeatForever(autoreverses: true)
-                            : nil,
-                        value: floating
-                    )
+                DeviceArtwork(device: device, finishColor: finishColor, motionAllowed: motionAllowed)
 
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 6) {
@@ -296,14 +284,66 @@ struct DevicePlaqueView: View {
 
     private func startAnimations() {
         guard motionAllowed else { return }
-        withAnimation(.easeInOut(duration: 4.2).repeatForever(autoreverses: true)) {
-            floating = true
-        }
         withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
             glow = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
             shimmer = true
+        }
+    }
+}
+
+// MARK: - Wave-animated phone pair
+
+private struct DeviceArtwork: View {
+    let device: DeviceIdentity
+    let finishColor: Color
+    let motionAllowed: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !motionAllowed)) { context in
+            let t = motionAllowed ? context.date.timeIntervalSinceReferenceDate : 0
+            let waveY = CGFloat(sin(t * 1.45)) * 4.5
+            let waveX = CGFloat(sin(t * 0.72 + 0.9)) * 2.0
+            let waveRotation = sin(t * 0.85 + 0.3) * 2.6
+            let waveScale = 1 + CGFloat(sin(t * 1.45 + 1.1)) * 0.012
+
+            ZStack {
+                DeviceBackPhotoView(device: device)
+                    .frame(height: 104)
+                    .offset(x: -22, y: 3)
+                    .rotationEffect(.degrees(-9))
+                    .shadow(color: finishColor.opacity(0.4), radius: 10, x: 0, y: 6)
+                DevicePhotoView(device: device)
+                    .frame(width: 66, height: 106)
+                    .offset(x: 10, y: 0)
+                    .shadow(color: finishColor.opacity(0.45), radius: 12, x: 0, y: 8)
+            }
+            .frame(width: 92, height: 112)
+            .offset(x: waveX, y: waveY)
+            .rotationEffect(.degrees(waveRotation))
+            .scaleEffect(waveScale)
+        }
+        .frame(width: 92, height: 112)
+    }
+}
+
+private struct DeviceBackPhotoView: View {
+    let device: DeviceIdentity
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: device.identifier) {
+            image = DevicePhotoStore.shared.backImage(for: device)
         }
     }
 }

@@ -145,6 +145,17 @@ enum PosterBoardInstaller {
 
     /// Empties PosterBoard's gallery listing cache so the next time the gallery
     /// opens it rescans the descriptor store instead of reusing the old list.
+    static func resetCollections(engine: Hotd0gCore) throws {
+        let container = try findContainer(engine: engine)
+        let version = extensionVersion(engine: engine, container: container)
+        let storeRoot = container
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Application Support", isDirectory: true)
+            .appendingPathComponent("PRBPosterExtensionDataStore", isDirectory: true)
+            .appendingPathComponent(version, isDirectory: true)
+        clearGalleryCache(engine: engine, storeRoot: storeRoot)
+    }
+
     private static func clearGalleryCache(engine: Hotd0gCore, storeRoot: URL) {
         let galleryCache = storeRoot.appendingPathComponent("GalleryCache", isDirectory: true)
         _ = try? engine.ensureAccess(to: galleryCache.path, writable: true)

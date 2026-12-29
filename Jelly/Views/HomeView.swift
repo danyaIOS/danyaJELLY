@@ -71,7 +71,7 @@ struct HomeView: View {
                 .environmentObject(engine)
         }
         .fullScreenCover(isPresented: $showWallpapers) {
-            WallpapersView(onClose: { showWallpapers = false })
+            WallpapersHubView(onClose: { showWallpapers = false })
                 .environmentObject(loc)
                 .environmentObject(engine)
                 .environmentObject(store)
@@ -244,85 +244,6 @@ struct HomeView: View {
 
     private func presentComingSoon(titleKey: String, icon: String, colors: [Color]) {
         comingSoon = ComingSoonItem(title: loc.t(titleKey), icon: icon, colors: colors)
-    }
-}
-
-// MARK: - Tool row card
-
-private struct ToolRowCard: View {
-    let icon: String
-    let colors: [Color]
-    let title: String
-    let subtitle: String
-    var statusColor: Color? = nil
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: colors,
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 46, height: 46)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.28), Color.clear],
-                                        startPoint: .topLeading,
-                                        endPoint: .center
-                                    )
-                                )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.26), lineWidth: 1)
-                        )
-                        .shadow(color: (colors.first ?? .clear).opacity(0.45), radius: 9, x: 0, y: 5)
-                    Image(systemName: icon)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundColor(.white)
-                        .shadow(color: Color.black.opacity(0.25), radius: 2, x: 0, y: 1)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(subtitle)
-                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.62))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 4)
-
-                VStack(alignment: .trailing, spacing: 7) {
-                    if let statusColor {
-                        Circle()
-                            .fill(statusColor)
-                            .frame(width: 9, height: 9)
-                            .shadow(color: statusColor.opacity(0.9), radius: 5)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .heavy))
-                        .foregroundColor(.white.opacity(0.5))
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 24, tint: (colors.first ?? JellyPalette.darkGray).opacity(0.09))
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.975))
     }
 }
 

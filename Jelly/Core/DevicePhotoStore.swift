@@ -23,7 +23,7 @@ final class DevicePhotoStore {
     }()
 
     private init() {
-        cache.countLimit = 8
+        cache.countLimit = 12
     }
 
     // MARK: - Bundled photos
@@ -65,6 +65,30 @@ final class DevicePhotoStore {
         return image.jellyTrimmedTransparent()
     }
 
+    // MARK: - Official back photo
+
+    /// Official Apple photo of the same iPhone's back (camera and Apple logo),
+    /// cropped to the left half of the body so it peeks out from behind the
+    /// front phone on the Home plaque.
+    func backImage(for device: DeviceIdentity) -> UIImage? {
+        let name = Self.bundledName(for: device.identifier)
+        let key = "back:\(name)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        var image = loadBundledBack(named: name)
+        if image == nil { image = loadBundledBack(named: "iPhone18_1") }
+        if let image { cache.setObject(image, forKey: key) }
+        return image
+    }
+
+    private func loadBundledBack(named name: String) -> UIImage? {
+        let pngURL = Bundle.main.url(forResource: "back_\(name)", withExtension: "png", subdirectory: "DeviceBacks")
+            ?? Bundle.main.url(forResource: "back_\(name)", withExtension: "png")
+        let jpgURL = Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "DeviceBacks")
+            ?? Bundle.main.url(forResource: name, withExtension: "jpg")
+        guard let url = pngURL ?? jpgURL, let image = UIImage(contentsOfFile: url.path) else { return nil }
+        return image.jellyExtractedBackHalf()
+    }
+
     // MARK: - Exact finish photo
 
     /// The finish photo kept from an earlier launch, if there is one.
@@ -88,7 +112,14 @@ final class DevicePhotoStore {
 
         let key = cacheKey(for: device)
         if let code = device.colorCode, !code.isEmpty {
-            for version in cdnVersions(for: device.osVersion) {
+            var versions: [String] = []
+            if let release = releaseFolder(for: device) {
+                versions.append(release)
+            }
+            for fallback in cdnVersions(for: device.osVersion) where !versions.contains(fallback) {
+                versions.append(fallback)
+            }
+            for version in versions {
                 let urlString = "https://appleid.cdn-apple.com/static/deviceImages-\(version)/iPhone/\(device.identifier)-\(code)/online-infobox__3x.png"
                 if let url = URL(string: urlString), let data = await fetchImageData(from: url) {
                     return storeColored(data: data, key: key)
@@ -119,7 +150,18 @@ final class DevicePhotoStore {
     private func cacheKey(for device: DeviceIdentity) -> String {
         let model = device.identifier.replacingOccurrences(of: ",", with: "_")
         let color = (device.colorCode ?? "default").replacingOccurrences(of: ",", with: "_")
-        return "\(model)_\(color)"
+        let folder = releaseFolder(for: device) ?? "latest"
+        return "\(model)_\(color)_\(folder)"
+    }
+
+    /// Apple's image folder for the OS of the year the phone was released, so
+    /// the plaque shows the wallpaper that shipped with that iPhone.
+    func releaseFolder(for device: DeviceIdentity) -> String? {
+        guard let year = device.year else { return nil }
+        if year >= 2026 { return "\(year - 1999).0" }
+        if year == 2025 { return "15.0" }
+        if year >= 2014 { return "\(year - 2010).0" }
+        return nil
     }
 
     private func diskURL(for key: String) -> URL? {
@@ -212,5 +254,117 @@ extension UIImage {
               let cropped = cg.cropping(to: CGRect(x: cropX, y: cropY, width: cropWidth, height: cropHeight))
         else { return self }
         return UIImage(cgImage: cropped, scale: scale, orientation: .up)
+    }
+
+    /// Takes an Apple lineup photo (several iPhone backs side by side on a
+    /// transparent or white background), removes the background and returns
+    /// the left half of the leftmost phone — the part that peeks out from
+    /// behind the front phone on the Home plaque.
+    func jellyExtractedBackHalf() -> UIImage {
+        guard let cg = cgImage else { return self }
+        let srcW = cg.width
+        let srcH = cg.height
+        guard srcW > 0, srcH > 0 else { return self }
+
+        // Work at a moderate resolution: the source lineups are large.
+        let scaleDown = min(1.0, 900.0 / Double(max(srcW, srcH)))
+        let w = max(1, Int(Double(srcW) * scaleDown))
+        let h = max(1, Int(Double(srcH) * scaleDown))
+        let bytesPerRow = w * 4
+        var pixels = [UInt8](repeating: 0, count: h * bytesPerRow)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+
+        let resultCG: CGImage? = pixels.withUnsafeMutableBytes { buffer -> CGImage? in
+            guard let base = buffer.baseAddress,
+                  let ctx = CGContext(
+                    data: base,
+                    width: w,
+                    height: h,
+                    bitsPerComponent: 8,
+                    bytesPerRow: bytesPerRow,
+                    space: colorSpace,
+                    bitmapInfo: bitmapInfo
+                  ) else { return nil }
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            guard let data = buffer.bindMemory(to: UInt8.self).baseAddress else { return nil }
+
+            // Transparent PNG lineup or opaque white-background JPG lineup?
+            var transparentBorder = 0
+            var borderSamples = 0
+            for x in stride(from: 0, to: w, by: 2) {
+                for y in [0, h - 1] {
+                    borderSamples += 1
+                    if data[y * bytesPerRow + x * 4 + 3] < 20 { transparentBorder += 1 }
+                }
+            }
+            for y in stride(from: 0, to: h, by: 2) {
+                for x in [0, w - 1] {
+                    borderSamples += 1
+                    if data[y * bytesPerRow + x * 4 + 3] < 20 { transparentBorder += 1 }
+                }
+            }
+            let hasTransparentBackground = transparentBorder * 2 > borderSamples
+
+            // Flood-fill the background from the borders.
+            var visited = [Bool](repeating: false, count: w * h)
+            var stack: [Int] = []
+            stack.reserveCapacity(w * 2 + h * 2)
+            func isBackground(_ index: Int) -> Bool {
+                let o = index * 4
+                let a = data[o + 3]
+                if a < 20 { return true }
+                if hasTransparentBackground { return false }
+                return data[o] > 243 && data[o + 1] > 243 && data[o + 2] > 243
+            }
+            func push(_ index: Int) {
+                if !visited[index] && isBackground(index) {
+                    visited[index] = true
+                    stack.append(index)
+                }
+            }
+            for x in 0..<w {
+                push(x)
+                push((h - 1) * w + x)
+            }
+            for y in 0..<h {
+                push(y * w)
+                push(y * w + w - 1)
+            }
+            while let index = stack.popLast() {
+                let o = index * 4
+                data[o] = 0
+                data[o + 1] = 0
+                data[o + 2] = 0
+                data[o + 3] = 0
+                let x = index % w
+                let y = index / w
+                if x > 0 { push(index - 1) }
+                if x < w - 1 { push(index + 1) }
+                if y > 0 { push(index - w) }
+                if y < h - 1 { push(index + w) }
+            }
+
+            // Leftmost content column, then about half a phone width from there.
+            var startX = w
+            for x in 0..<w {
+                var hasContent = false
+                for y in 0..<h where data[y * bytesPerRow + x * 4 + 3] > 24 {
+                    hasContent = true
+                    break
+                }
+                if hasContent {
+                    startX = x
+                    break
+                }
+            }
+            guard startX < w else { return nil }
+            let halfPhoneWidth = Int(Double(h) * 0.27)
+            let cropW = min(w - startX, max(8, halfPhoneWidth))
+            return ctx.makeImage()?.cropping(to: CGRect(x: startX, y: 0, width: cropW, height: h))
+        }
+        guard let resultCG else { return self }
+        return UIImage(cgImage: resultCG, scale: scale, orientation: .up)
     }
 }

@@ -34,10 +34,6 @@ struct ContentView: View {
         .alert(item: $store.alert) { alert in
             makeAlert(alert)
         }
-        .sheet(item: $store.installGuide) { guide in
-            InstallGuideSheet(guide: guide)
-                .environmentObject(loc)
-        }
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView(onClose: { showSettings = false })
                 .environmentObject(loc)

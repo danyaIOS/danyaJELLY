@@ -23,6 +23,8 @@ struct WallpaperPack: Identifiable, Codable, Equatable {
     var installedDescriptorIDs: [String]
     var installedExt: String?
     var installedAt: Date?
+    var author: String?
+    var sourceURL: String?
 
     var isInstalled: Bool { !installedDescriptorIDs.isEmpty }
 }
@@ -349,7 +351,13 @@ enum TendiesInspector {
 enum TendiesImporter {
     private static let fm = FileManager.default
 
-    static func importPack(from url: URL, vaultRoot: URL) throws -> WallpaperPack {
+    static func importPack(
+        from url: URL,
+        vaultRoot: URL,
+        preferredName: String? = nil,
+        author: String? = nil,
+        sourceURL: String? = nil
+    ) throws -> WallpaperPack {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
 
@@ -392,16 +400,19 @@ enum TendiesImporter {
             }
 
             let baseName = (originalName as NSString).deletingPathExtension
+            let catalogName = preferredName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return WallpaperPack(
                 id: id,
-                name: baseName.isEmpty ? "Wallpaper" : baseName,
+                name: !catalogName.isEmpty ? catalogName : (baseName.isEmpty ? "Wallpaper" : baseName),
                 fileName: storedName,
                 importedAt: Date(),
                 descriptorCount: descriptorCount,
                 previewFile: previewName,
                 installedDescriptorIDs: [],
                 installedExt: nil,
-                installedAt: nil
+                installedAt: nil,
+                author: author,
+                sourceURL: sourceURL
             )
         } catch {
             try? fm.removeItem(at: directory)
@@ -610,5 +621,71 @@ final class TendiesStore: ObservableObject {
             ids: [],
             justInstalled: false
         )
+    }
+
+    // MARK: - Catalog downloads
+
+    func pack(for item: WallpaperCatalogItem) -> WallpaperPack? {
+        packs.first { $0.sourceURL == item.fileURL.absoluteString }
+    }
+
+    /// Downloads a catalog .tendies file into the Jelly vault and adds it to
+    /// the library. The returned pack is ready to install.
+    func downloadCatalogItem(_ item: WallpaperCatalogItem) async -> Result<WallpaperPack, Error> {
+        do {
+            var request = URLRequest(url: item.fileURL)
+            request.timeoutInterval = 60
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            guard !data.isEmpty else { throw URLError(.zeroByteResource) }
+
+            let tempName = "\(UUID().uuidString).tendies"
+            let tempURL = fm.temporaryDirectory.appendingPathComponent(tempName)
+            try data.write(to: tempURL, options: .atomic)
+
+            let vault = vaultRoot
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<WallpaperPack, Error> in
+                defer { try? FileManager.default.removeItem(at: tempURL) }
+                return Result {
+                    try TendiesImporter.importPack(
+                        from: tempURL,
+                        vaultRoot: vault,
+                        preferredName: item.name,
+                        author: item.creator,
+                        sourceURL: item.fileURL.absoluteString
+                    )
+                }
+            }.value
+
+            if case .success(let pack) = result {
+                packs.insert(pack, at: 0)
+                saveIndex()
+            }
+            return result
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    func localFileSize(for pack: WallpaperPack) -> Int64? {
+        guard let attrs = try? fm.attributesOfItem(atPath: vaultFileURL(for: pack).path),
+              let number = attrs[.size] as? NSNumber else { return nil }
+        return number.int64Value
+    }
+
+    static func formattedSize(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    func deleteAll() {
+        for pack in packs {
+            let directory = vaultRoot.appendingPathComponent(pack.id, isDirectory: true)
+            try? fm.removeItem(at: directory)
+        }
+        previews.removeAll()
+        packs = []
+        saveIndex()
     }
 }

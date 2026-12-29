@@ -314,10 +314,11 @@ private struct DeviceArtwork: View {
                 .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 7)
         }
         .frame(width: 92, height: 112)
-        .offset(y: drift ? -4.0 : 4.0)
-        .rotationEffect(.degrees(drift ? 1.7 : -1.7))
+        .offset(x: drift ? 2.5 : -2.5, y: drift ? -10.0 : 10.0)
+        .rotationEffect(.degrees(drift ? 4.5 : -4.5))
+        .scaleEffect(drift ? 1.03 : 0.98)
         .animation(
-            motionAllowed ? .easeInOut(duration: 3.2).repeatForever(autoreverses: true) : nil,
+            motionAllowed ? .easeInOut(duration: 2.4).repeatForever(autoreverses: true) : nil,
             value: drift
         )
         .onAppear {

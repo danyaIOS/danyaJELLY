@@ -80,5 +80,4 @@ struct ContentView: View {
         .environmentObject(Localizer.shared)
         .environmentObject(Hotd0gEngine())
         .environmentObject(TendiesStore())
-        .environmentObject(SubscriptionManager())
 }

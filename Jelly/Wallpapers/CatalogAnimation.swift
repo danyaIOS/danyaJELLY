@@ -25,7 +25,7 @@ final class CatalogAnimation {
         self.frames = frames
         let safeDurations = durations.map { max(0.02, min($0, 1.0)) }
         let total = max(0.05, safeDurations.reduce(0, +))
-        self.duration = min(total, 8.0)
+        self.duration = min(total, 12.0)
         var cumulative: [NSNumber] = []
         var running = 0.0
         for value in safeDurations {
@@ -92,7 +92,7 @@ final class CatalogAnimationLoader {
 
     private init() {
         cache.countLimit = 80
-        cache.totalCostLimit = 64 * 1024 * 1024
+        cache.totalCostLimit = 80 * 1024 * 1024
     }
 
     func cachedAnimation(for url: URL, maxPixel: CGFloat, maxFrames: Int) -> CatalogAnimation? {

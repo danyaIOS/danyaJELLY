@@ -300,11 +300,11 @@ private struct CatalogCell: View {
         .buttonStyle(JellyPressableStyle(scale: 0.96, hapticOnPress: false))
         .task(id: item.previewURL?.absoluteString ?? item.id) {
             guard let url = item.previewURL else { return }
-            if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 170, maxFrames: 9) {
+            if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 140, maxFrames: 36) {
                 animation = cached
                 return
             }
-            if let loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 170, maxFrames: 9) {
+            if let loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 140, maxFrames: 36) {
                 animation = loaded
             }
         }
@@ -535,10 +535,10 @@ private struct CatalogDetailSheet: View {
         Task {
             var loaded: CatalogAnimation?
             if let url = item.previewURL {
-                if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 380, maxFrames: 12) {
+                if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 380, maxFrames: 48) {
                     loaded = cached
                 } else {
-                    loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 380, maxFrames: 12)
+                    loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 380, maxFrames: 48)
                 }
             }
             animation = loaded

@@ -29,9 +29,15 @@ struct WalletHubView: View {
     @State private var dragStartOffset: CGSize?
     @State private var restoringID: String?
 
+    @State private var backupFiles: [WalletBackupFile] = []
+    @State private var backupThumbs: [String: UIImage] = [:]
+    @State private var showDeleteAllBackups = false
+    @State private var deleteBackupsTarget: WalletCard?
+
     private enum Screen {
         case list
         case detail
+        case backups
         case editor
     }
 
@@ -50,6 +56,9 @@ struct WalletHubView: View {
             case .detail:
                 detailScreen
                     .transition(.opacity.combined(with: .scale(scale: 1.012)))
+            case .backups:
+                backupsScreen
+                    .transition(.opacity.combined(with: .scale(scale: 1.012)))
             case .editor:
                 editorScreen
                     .transition(.opacity.combined(with: .scale(scale: 1.012)))
@@ -61,6 +70,16 @@ struct WalletHubView: View {
                 entered = true
                 store.reload(engine: engine)
             }
+        }
+        .confirmationDialog(
+            loc.t("wallet_backups_delete_all_confirm"),
+            isPresented: $showDeleteAllBackups,
+            titleVisibility: .visible
+        ) {
+            Button(loc.t("wallet_backups_delete_all"), role: .destructive) {
+                if let card = deleteBackupsTarget { deleteAllBackups(card) }
+            }
+            Button(loc.t("common_cancel"), role: .cancel) {}
         }
         .sheet(item: $store.guide) { guide in
             WalletGuideSheet(guide: guide)
@@ -109,23 +128,29 @@ struct WalletHubView: View {
 
                 if !engine.isActive {
                     engineNoticeCard
-                } else if store.isLoading {
-                    VStack(spacing: 10) {
-                        ProgressView().tint(.white)
-                        Text(loc.t("catalog_loading"))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundColor(.white.opacity(0.55))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 44)
                 } else if store.cards.isEmpty {
-                    emptyState
+                    if store.isLoading {
+                        VStack(spacing: 10) {
+                            ProgressView().tint(.white)
+                            Text(loc.t("catalog_loading"))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.55))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 44)
+                        .transition(.opacity)
+                    } else {
+                        emptyState
+                            .transition(.opacity)
+                    }
                 } else {
                     VStack(spacing: 10) {
                         ForEach(store.cards) { card in
                             cardRow(card)
                         }
                     }
+                    .animation(.easeInOut(duration: 0.28), value: store.cards.map { $0.id })
+                    .transition(.opacity)
                 }
 
                 Text(loc.t("wallet_hint_list"))
@@ -173,18 +198,19 @@ struct WalletHubView: View {
                 JellyHaptics.soft()
                 store.reload(engine: engine, showAlert: true)
             } label: {
-                Group {
-                    if store.isLoading {
-                        ProgressView().tint(.white)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white)
-                    }
-                }
-                .frame(width: 40, height: 40)
-                .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .rotationEffect(.degrees(store.isLoading ? 360 : 0))
+                    .animation(
+                        store.isLoading
+                            ? .linear(duration: 0.9).repeatForever(autoreverses: false)
+                            : .easeInOut(duration: 0.2),
+                        value: store.isLoading
+                    )
+                    .frame(width: 40, height: 40)
+                    .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             }
             .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("wallet_refresh"))
@@ -393,52 +419,57 @@ struct WalletHubView: View {
         Color.clear
             .aspectRatio(WalletArtworkRenderer.cardAspect, contentMode: .fit)
             .overlay {
-                ZStack {
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.15, green: 0.15, blue: 0.17),
-                            Color(red: 0.07, green: 0.07, blue: 0.08)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    ZStack {
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.15, green: 0.15, blue: 0.17),
+                                Color(red: 0.07, green: 0.07, blue: 0.08)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        if let artwork = card.artwork {
+                            Image(uiImage: artwork)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: w, height: h)
+                                .clipped()
+                                .transition(.opacity)
+                        } else {
+                            Image(systemName: "creditcard.fill")
+                                .font(.system(size: 34, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.25))
+                        }
+                    }
+                    .frame(width: w, height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                     )
-                    if let artwork = card.artwork {
-                        Image(uiImage: artwork)
-                            .resizable()
-                            .scaledToFill()
-                            .transition(.opacity)
-                    } else {
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.25))
+                    .overlay(alignment: .topTrailing) {
+                        if card.isCustomized {
+                            HStack(spacing: 5) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text(loc.t("wallet_custom_badge"))
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.55), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                            .padding(10)
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-            )
-            .overlay(alignment: .topTrailing) {
-                if card.isCustomized {
-                    HStack(spacing: 5) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 10, weight: .bold))
-                        Text(loc.t("wallet_custom_badge"))
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Color.black.opacity(0.55), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                    .padding(10)
+                    .shadow(color: Color.black.opacity(0.45), radius: 14, x: 0, y: 8)
+                    .animation(.easeInOut(duration: 0.22), value: card.artwork?.hashValue)
                 }
             }
-            .shadow(color: Color.black.opacity(0.45), radius: 14, x: 0, y: 8)
-            .animation(.easeInOut(duration: 0.22), value: card.artwork?.hashValue)
     }
 
     private func infoCard(_ card: WalletCard) -> some View {
@@ -449,7 +480,28 @@ struct WalletHubView: View {
             infoDivider
             infoRow(label: loc.t("wallet_info_type"), value: card.passType.isEmpty ? "—" : card.passType)
             infoDivider
-            infoRow(label: loc.t("wallet_info_backups"), value: "\(card.backupCount)")
+            Button {
+                JellyHaptics.soft()
+                openBackups(card)
+            } label: {
+                HStack(spacing: 10) {
+                    Text(loc.t("wallet_info_backups"))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundColor(.white)
+                    Spacer(minLength: 8)
+                    Text("\(card.backupCount)")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.white.opacity(0.55))
+                        .monospacedDigit()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.35))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(JellyPressableStyle(scale: 0.99, hapticOnPress: false))
         }
         .padding(.vertical, 4)
         .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035))
@@ -478,6 +530,187 @@ struct WalletHubView: View {
             .frame(height: 1)
             .padding(.leading, 16)
             .padding(.trailing, 12)
+    }
+
+    // MARK: - Backups
+
+    private var backupsScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    circleButton(icon: "chevron.left") {
+                        JellyHaptics.soft()
+                        loadBackupFiles(cardID: selectedCardID ?? "")
+                        go(.detail)
+                    }
+                    .accessibilityLabel(loc.t("common_back"))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(loc.t("wallet_backups_title"))
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        if let card = selectedCard {
+                            Text(card.name)
+                                .font(.system(size: 12.5, weight: .regular))
+                                .foregroundColor(.white.opacity(0.55))
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                if backupFiles.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "archivebox")
+                            .font(.system(size: 30, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.3))
+                        Text(loc.t("wallet_backups_empty"))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.75))
+                        Text(loc.t("wallet_backups_empty_sub"))
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundColor(.white.opacity(0.5))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 20)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 44)
+                } else {
+                    Text(loc.t("wallet_backups_hint"))
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundColor(.white.opacity(0.55))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+
+                    VStack(spacing: 10) {
+                        ForEach(backupFiles) { file in
+                            backupRow(file)
+                        }
+                    }
+
+                    Button {
+                        guard let card = selectedCard else { return }
+                        JellyHaptics.soft()
+                        deleteBackupsTarget = card
+                        showDeleteAllBackups = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "trash")
+                            Text(loc.t("wallet_backups_delete_all"))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellySecondaryButtonStyle())
+                    .disabled(store.applying)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 28)
+        }
+    }
+
+    private func backupRow(_ file: WalletBackupFile) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.05))
+                if let thumb = backupThumbs[file.name] {
+                    Image(uiImage: thumb)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.3))
+                }
+            }
+            .frame(width: 76, height: 48)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(loc.t("wallet_backup_original"))
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(.white.opacity(0.52))
+            }
+            Spacer(minLength: 4)
+            Button {
+                deleteBackup(file)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(width: 32, height: 32)
+                    .background(JellyPalette.error.opacity(0.30), in: Circle())
+                    .overlay(Circle().strokeBorder(JellyPalette.error.opacity(0.55), lineWidth: 1))
+            }
+            .buttonStyle(JellyPressableStyle(scale: 0.88, hapticOnPress: false))
+            .accessibilityLabel(loc.t("common_delete"))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jellyGlass(cornerRadius: 20, tint: Color.white.opacity(0.035))
+    }
+
+    private func openBackups(_ card: WalletCard) {
+        loadBackupFiles(cardID: card.id)
+        go(.backups)
+    }
+
+    private func loadBackupFiles(cardID: String) {
+        let files = WalletInstaller.backupFiles(cardID: cardID)
+        backupFiles = files
+        backupThumbs = backupThumbs.filter { key, _ in files.contains(where: { $0.name == key }) }
+        for file in files where backupThumbs[file.name] == nil {
+            let url = file.url
+            let name = file.name
+            Task.detached(priority: .utility) {
+                let image = WalletCardScanner.thumbnailFile(at: url, maxPixel: 360)
+                await MainActor.run {
+                    if let image { backupThumbs[name] = image }
+                }
+            }
+        }
+    }
+
+    private func deleteBackup(_ file: WalletBackupFile) {
+        guard let card = selectedCard else { return }
+        JellyHaptics.medium()
+        if WalletInstaller.moveBackupToTrash(cardID: card.id, cardName: card.name, name: file.name) {
+            store.refreshBackup(cardID: card.id)
+            loadBackupFiles(cardID: card.id)
+        } else {
+            JellyHaptics.error()
+            store.alert = StoreAlert(titleKey: "wallet_backups_delete_failed", messageKey: nil, detail: nil)
+        }
+    }
+
+    private func deleteAllBackups(_ card: WalletCard) {
+        guard let current = selectedCard else { return }
+        JellyHaptics.medium()
+        let files = WalletInstaller.backupFiles(cardID: current.id)
+        var moved = 0
+        for file in files {
+            if WalletInstaller.moveBackupToTrash(cardID: current.id, cardName: card.name, name: file.name) {
+                moved += 1
+            }
+        }
+        store.refreshBackup(cardID: current.id)
+        loadBackupFiles(cardID: current.id)
+        if moved == 0 && !files.isEmpty {
+            store.alert = StoreAlert(titleKey: "wallet_backups_delete_failed", messageKey: nil, detail: nil)
+        }
     }
 
     // MARK: - Editor
@@ -540,7 +773,7 @@ struct WalletHubView: View {
                     .frame(height: 40)
                     .background(
                         LinearGradient(
-                            colors: [JellyAccent.blue, JellyAccent.indigo],
+                            colors: JellyAccent.actionPair,
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -556,7 +789,8 @@ struct WalletHubView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 96)
         }
     }
 

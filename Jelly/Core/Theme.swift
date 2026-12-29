@@ -61,13 +61,18 @@ enum JellyAccent {
         }
     }
 
-    static let blue = Color(red: 0.18, green: 0.56, blue: 0.98)
-    static let indigo = Color(red: 0.42, green: 0.36, blue: 0.96)
-    static let plum = Color(red: 0.72, green: 0.30, blue: 0.93)
-    static let teal = Color(red: 0.10, green: 0.76, blue: 0.72)
-    static let amber = Color(red: 0.98, green: 0.66, blue: 0.14)
-    static let red = Color(red: 0.97, green: 0.30, blue: 0.34)
-    static let slate = Color(red: 0.44, green: 0.52, blue: 0.68)
+    static let blue = Color(red: 0.16, green: 0.30, blue: 0.58)
+    static let indigo = Color(red: 0.26, green: 0.26, blue: 0.54)
+    static let plum = Color(red: 0.40, green: 0.22, blue: 0.48)
+    static let teal = Color(red: 0.10, green: 0.36, blue: 0.38)
+    static let amber = Color(red: 0.48, green: 0.34, blue: 0.14)
+    static let red = Color(red: 0.46, green: 0.18, blue: 0.20)
+    static let slate = Color(red: 0.24, green: 0.28, blue: 0.36)
+
+    /// Saturated tones reserved for primary action buttons.
+    static let actionBlue = Color(red: 0.20, green: 0.44, blue: 0.96)
+    static let actionIndigo = Color(red: 0.46, green: 0.30, blue: 0.92)
+    static var actionPair: [Color] { [actionBlue, actionIndigo] }
 
     static func pair(_ tone: Tone) -> [Color] {
         [tone.color, tone.color.opacity(0.68)]

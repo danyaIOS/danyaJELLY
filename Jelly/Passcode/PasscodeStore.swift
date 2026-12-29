@@ -748,7 +748,13 @@ final class PasscodeStore: ObservableObject {
     }
 
     func delete(_ theme: PasscodeTheme) {
-        try? fm.removeItem(at: directory(for: theme))
+        let dir = directory(for: theme)
+        if fm.fileExists(atPath: dir.path) {
+            let preview = previewImage(for: theme)
+            if !RecentlyDeletedManager.addPasscode(theme: theme, directory: dir, previewImage: preview) {
+                try? fm.removeItem(at: dir)
+            }
+        }
         themes.removeAll { $0.id == theme.id }
         if selectedID == theme.id {
             selectedID = themes.first?.id

@@ -93,6 +93,21 @@ enum WalletCardScanner {
         }
         return UIImage(data: data)
     }
+
+    static func thumbnailFile(at url: URL, maxPixel: CGFloat) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+            return UIImage(contentsOfFile: url.path)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            return UIImage(cgImage: cg)
+        }
+        return UIImage(contentsOfFile: url.path)
+    }
 }
 
 enum WalletArtworkRenderer {
@@ -150,12 +165,21 @@ final class WalletStore: ObservableObject {
             let scanned = await Task.detached(priority: .userInitiated) {
                 WalletCardScanner.scan(core: core)
             }.value
-            cards = scanned
-            isLoading = false
+            withAnimation(.easeInOut(duration: 0.28)) {
+                cards = scanned
+                isLoading = false
+            }
             if showAlert && scanned.isEmpty {
                 alert = StoreAlert(titleKey: "wallet_empty", messageKey: "wallet_empty_sub", detail: nil)
             }
         }
+    }
+
+    func refreshBackup(cardID: String) {
+        guard let index = cards.firstIndex(where: { $0.id == cardID }) else { return }
+        let backup = WalletInstaller.backupInfo(cardID: cardID)
+        cards[index].isCustomized = backup.customized
+        cards[index].backupCount = backup.count
     }
 
     func apply(png: Data, to card: WalletCard, engine: Hotd0gEngine) async -> Bool {

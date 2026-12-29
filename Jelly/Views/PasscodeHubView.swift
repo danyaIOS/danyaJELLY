@@ -187,26 +187,57 @@ struct PasscodeHubView: View {
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 10)
                     .animation(.easeOut(duration: 0.32), value: entered)
-                sectionLabel(loc.t("passcode_resources_section"))
+                catalogHero
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 14)
-                    .animation(.easeOut(duration: 0.36).delay(0.03), value: entered)
-                resourcesMenu
-                    .opacity(entered ? 1 : 0)
-                    .offset(y: entered ? 0 : 14)
-                    .animation(.easeOut(duration: 0.36).delay(0.05), value: entered)
-                previewHeader
-                    .opacity(entered ? 1 : 0)
-                    .offset(y: entered ? 0 : 14)
-                    .animation(.easeOut(duration: 0.36).delay(0.08), value: entered)
-                previewSection
+                    .animation(.easeOut(duration: 0.36).delay(0.04), value: entered)
+                HStack(spacing: 12) {
+                    passcodeTile(
+                        icon: "square.stack.3d.up.fill",
+                        colors: JellyAccent.pair(.indigo),
+                        title: loc.t("passcode_library_title"),
+                        subtitle: passcode.themes.isEmpty
+                            ? loc.t("passcode_library_empty")
+                            : loc.f("passcode_library_count_fmt", passcode.themes.count)
+                    ) {
+                        go(.library)
+                    }
+                    passcodeTile(
+                        icon: "tray.and.arrow.down.fill",
+                        colors: JellyAccent.pair(.teal),
+                        title: loc.t("passcode_import"),
+                        subtitle: importing ? loc.t("catalog_downloading") : loc.t("passcode_import_sub")
+                    ) {
+                        guard !importing else { return }
+                        JellyHaptics.soft()
+                        activeSheet = .importer
+                    }
+                }
+                .opacity(entered ? 1 : 0)
+                .offset(y: entered ? 0 : 14)
+                .animation(.easeOut(duration: 0.36).delay(0.08), value: entered)
+
+                sectionLabel(loc.t("passcode_editor_title"))
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 14)
                     .animation(.easeOut(duration: 0.36).delay(0.1), value: entered)
-                actionsSection
+                customTilesGrid
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 14)
                     .animation(.easeOut(duration: 0.36).delay(0.12), value: entered)
+
+                previewHeader
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 14)
+                    .animation(.easeOut(duration: 0.36).delay(0.14), value: entered)
+                previewSection
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 14)
+                    .animation(.easeOut(duration: 0.36).delay(0.16), value: entered)
+                actionsSection
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 14)
+                    .animation(.easeOut(duration: 0.36).delay(0.18), value: entered)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -261,62 +292,91 @@ struct PasscodeHubView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var resourcesMenu: some View {
-        var entries: [ToolMenuEntry] = [
-            ToolMenuEntry(
-                icon: "square.grid.2x2.fill",
-                colors: JellyAccent.pair(.blue),
-                title: loc.t("passcode_catalog_title"),
-                subtitle: loc.t("passcode_catalog_menu_sub")
-            ) {
-                go(.catalog)
-            },
-            ToolMenuEntry(
-                icon: "tray.and.arrow.down.fill",
-                colors: JellyAccent.pair(.teal),
-                title: loc.t("passcode_import"),
-                subtitle: importing ? loc.t("catalog_downloading") : loc.t("passcode_import_sub")
-            ) {
-                guard !importing else { return }
-                JellyHaptics.soft()
-                activeSheet = .importer
-            },
-            ToolMenuEntry(
-                icon: "square.stack.3d.up.fill",
-                colors: JellyAccent.pair(.indigo),
-                title: loc.t("passcode_library_title"),
-                value: "\(passcode.themes.count)"
-            ) {
-                go(.library)
-            },
-            ToolMenuEntry(
+    private var catalogHero: some View {
+        Button {
+            go(.catalog)
+        } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top) {
+                    ToolIconTile(icon: "square.grid.2x2.fill", colors: JellyAccent.pair(.blue), size: 46)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.55))
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.07), in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(loc.t("passcode_catalog_title"))
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.white)
+                    Text(loc.t("passcode_catalog_sub"))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.white.opacity(0.58))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.shield")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(loc.t("passcode_catalog_badge"))
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundColor(.white.opacity(0.72))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.07), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .jellyGlass(cornerRadius: 26, tint: JellyAccent.blue.opacity(0.10))
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.98))
+    }
+
+    private var customTilesGrid: some View {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12)
+            ],
+            spacing: 12
+        ) {
+            passcodeTile(
                 icon: draftImage == nil ? "photo.badge.plus" : "photo.on.rectangle",
                 colors: JellyAccent.pair(.amber),
                 title: loc.t(draftImage == nil ? "passcode_editor_add_image" : "passcode_editor_replace_image"),
-                value: loadingPhoto ? "…" : nil
+                subtitle: loadingPhoto
+                    ? loc.t("passcode_editor_photo_loading")
+                    : loc.t(draftImage == nil ? "passcode_tile_photo_sub" : "passcode_tile_photo_change_sub")
             ) {
                 openPhotoPicker()
-            },
-            ToolMenuEntry(
+            }
+            passcodeTile(
                 icon: "wand.and.stars",
                 colors: JellyAccent.pair(.red),
                 title: loc.t("passcode_editor_remove_bg"),
-                subtitle: removingBackground ? loc.t("passcode_editor_removing_bg") : nil
+                subtitle: removingBackground
+                    ? loc.t("passcode_editor_removing_bg")
+                    : loc.t("passcode_tile_bg_sub")
             ) {
                 removeDraftBackground()
-            },
-            ToolMenuEntry(
+            }
+            passcodeTile(
                 icon: draftSliced ? "circle.grid.3x3.fill" : "photo.fill",
-                colors: JellyAccent.pair(.slate),
-                title: loc.t(draftSliced ? "passcode_editor_switch_to_full" : "passcode_editor_switch_to_circles"),
-                value: loc.t(draftSliced ? "passcode_editor_mode_circles" : "passcode_editor_mode_full")
+                colors: JellyAccent.pair(.indigo),
+                title: loc.t("passcode_editor_mode_title"),
+                subtitle: loc.f(
+                    "passcode_tile_mode_sub_fmt",
+                    loc.t(draftSliced ? "passcode_editor_mode_circles" : "passcode_editor_mode_full")
+                )
             ) {
                 toggleDraftMode()
             }
-        ]
-        if let theme = passcode.selectedTheme {
-            entries.append(
-                ToolMenuEntry(
+            if let theme = passcode.selectedTheme {
+                passcodeTile(
                     icon: "square.and.arrow.up",
                     colors: JellyAccent.pair(.teal),
                     title: loc.t("passcode_export"),
@@ -324,23 +384,55 @@ struct PasscodeHubView: View {
                 ) {
                     exportTheme(theme)
                 }
-            )
-        }
-        if draftImage != nil {
-            entries.append(
-                ToolMenuEntry(
+            }
+            if draftImage != nil {
+                passcodeTile(
                     icon: "trash.fill",
                     colors: JellyAccent.pair(.slate),
                     title: loc.t("passcode_editor_discard"),
-                    destructive: true,
-                    showsChevron: false
+                    subtitle: loc.t("passcode_tile_remove_sub"),
+                    titleColor: JellyPalette.error
                 ) {
                     JellyHaptics.soft()
                     clearDraft()
                 }
-            )
+            }
         }
-        return ToolMenuCard(entries: entries)
+    }
+
+    private func passcodeTile(
+        icon: String,
+        colors: [Color],
+        title: String,
+        subtitle: String,
+        titleColor: Color = .white,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                ToolIconTile(icon: icon, colors: colors, size: 40)
+                Spacer(minLength: 12)
+                Text(title)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundColor(titleColor)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(.white.opacity(0.52))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 128, alignment: .leading)
+            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035))
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.975))
     }
 
     // MARK: - Preview
@@ -483,7 +575,7 @@ struct PasscodeHubView: View {
                 }
             }
             .buttonStyle(JellyPrimaryButtonStyle(
-                colors: [JellyAccent.blue, JellyAccent.indigo],
+                colors: JellyAccent.actionPair,
                 textColor: .white
             ))
             .disabled(passcode.applying)

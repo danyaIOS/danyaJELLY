@@ -25,6 +25,12 @@ enum WalletInstallError: LocalizedError {
     }
 }
 
+struct WalletBackupFile: Identifiable {
+    let name: String
+    let url: URL
+    var id: String { name }
+}
+
 enum WalletInstaller {
     static let cardsRoot = "/private/var/mobile/Library/Passes/Cards"
     static let artworkNames = [
@@ -72,6 +78,51 @@ enum WalletInstaller {
         }
         let count = manifest.entries.reduce(0) { $0 + ($1.hadOriginal ? 1 : 0) }
         return (true, count)
+    }
+
+    static func backupFiles(cardID: String) -> [WalletBackupFile] {
+        guard let manifest = loadManifest(cardID: cardID) else { return [] }
+        let dir = backupDir(cardID)
+        return manifest.entries.compactMap { entry in
+            guard entry.hadOriginal else { return nil }
+            let url = dir.appendingPathComponent(entry.name)
+            guard fm.fileExists(atPath: url.path) else { return nil }
+            return WalletBackupFile(name: entry.name, url: url)
+        }
+    }
+
+    /// Moves one original artwork backup into «Недавно удалённые».
+    @discardableResult
+    static func moveBackupToTrash(cardID: String, cardName: String, name: String) -> Bool {
+        guard var manifest = loadManifest(cardID: cardID),
+              let index = manifest.entries.firstIndex(where: { $0.name == name && $0.hadOriginal }) else {
+            return false
+        }
+        let url = backupDir(cardID).appendingPathComponent(name)
+        guard fm.fileExists(atPath: url.path) else { return false }
+        guard RecentlyDeletedManager.addWalletBackup(cardID: cardID, cardName: cardName, name: name, fileURL: url) else {
+            return false
+        }
+        manifest.entries[index] = BackupEntry(name: name, hadOriginal: false)
+        saveManifest(manifest, cardID: cardID)
+        return true
+    }
+
+    static func restoreBackupFile(cardID: String, name: String, sourceURL: URL) throws {
+        let dir = backupDir(cardID)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let destination = dir.appendingPathComponent(name)
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.moveItem(at: sourceURL, to: destination)
+        var manifest = loadManifest(cardID: cardID) ?? BackupManifest(entries: [])
+        if let index = manifest.entries.firstIndex(where: { $0.name == name }) {
+            manifest.entries[index] = BackupEntry(name: name, hadOriginal: true)
+        } else {
+            manifest.entries.append(BackupEntry(name: name, hadOriginal: true))
+        }
+        saveManifest(manifest, cardID: cardID)
     }
 
     @discardableResult

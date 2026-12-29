@@ -20,6 +20,8 @@ struct HomeView: View {
     @State private var showWallpapers = false
     @State private var showPasscode = false
     @State private var showWallet = false
+    @State private var showTrash = false
+    @State private var trashCount = 0
     @State private var comingSoon: ComingSoonItem?
 
     var body: some View {
@@ -39,6 +41,8 @@ struct HomeView: View {
                     .modifier(StaggeredEntrance(index: 5, active: entered))
                 walletSection
                     .modifier(StaggeredEntrance(index: 6, active: entered))
+                trashSection
+                    .modifier(StaggeredEntrance(index: 7, active: entered))
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -46,6 +50,7 @@ struct HomeView: View {
         }
         .onAppear {
             entered = true
+            refreshTrashCount()
         }
         .onChange(of: engine.phase) { phase in
             switch phase {
@@ -72,21 +77,26 @@ struct HomeView: View {
                 .environmentObject(loc)
                 .environmentObject(engine)
         }
-        .fullScreenCover(isPresented: $showWallpapers) {
+        .fullScreenCover(isPresented: $showWallpapers, onDismiss: { refreshTrashCount() }) {
             WallpapersHubView(onClose: { showWallpapers = false })
                 .environmentObject(loc)
                 .environmentObject(engine)
                 .environmentObject(store)
         }
-        .fullScreenCover(isPresented: $showPasscode) {
+        .fullScreenCover(isPresented: $showPasscode, onDismiss: { refreshTrashCount() }) {
             PasscodeHubView(onClose: { showPasscode = false })
                 .environmentObject(loc)
                 .environmentObject(engine)
         }
-        .fullScreenCover(isPresented: $showWallet) {
+        .fullScreenCover(isPresented: $showWallet, onDismiss: { refreshTrashCount() }) {
             WalletHubView(onClose: { showWallet = false })
                 .environmentObject(loc)
                 .environmentObject(engine)
+        }
+        .fullScreenCover(isPresented: $showTrash, onDismiss: { refreshTrashCount() }) {
+            RecentlyDeletedView(onClose: { showTrash = false })
+                .environmentObject(loc)
+                .environmentObject(store)
         }
         .sheet(item: $comingSoon) { item in
             ComingSoonSheet(item: item)
@@ -194,6 +204,24 @@ struct HomeView: View {
                 showWallet = true
             }
         }
+    }
+
+    private var trashSection: some View {
+        section(icon: "clock.arrow.circlepath", titleKey: "trash_home_section") {
+            ToolRowCard(
+                icon: "trash.fill",
+                colors: JellyAccent.pair(.slate),
+                title: loc.t("trash_title"),
+                subtitle: loc.t("trash_home_sub"),
+                trailingText: trashCount > 0 ? "\(trashCount)" : nil
+            ) {
+                showTrash = true
+            }
+        }
+    }
+
+    private func refreshTrashCount() {
+        trashCount = RecentlyDeletedManager.count()
     }
 
     private func section<Content: View>(

@@ -547,7 +547,10 @@ final class TendiesStore: ObservableObject {
         let directory = vaultRoot.appendingPathComponent(pack.id, isDirectory: true)
         do {
             if fm.fileExists(atPath: directory.path) {
-                try fm.removeItem(at: directory)
+                let preview = previews[pack.id]
+                if !RecentlyDeletedManager.addWallpaper(pack: pack, directory: directory, previewImage: preview) {
+                    try fm.removeItem(at: directory)
+                }
             }
             previews.removeValue(forKey: pack.id)
             packs.removeAll { $0.id == pack.id }
@@ -555,6 +558,13 @@ final class TendiesStore: ObservableObject {
         } catch {
             alert = StoreAlert(titleKey: "wallpaper_delete_error", messageKey: nil, detail: error.localizedDescription)
         }
+    }
+
+    /// Re-reads the vault after items were restored from «Недавно удалённые».
+    func reloadFromDisk() {
+        previews.removeAll()
+        previewLoading.removeAll()
+        loadIndex()
     }
 
     func install(_ pack: WallpaperPack, engine: Hotd0gEngine) {

@@ -19,7 +19,7 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            JellyBackground(animated: false)
+            JellyBackground()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
                     header

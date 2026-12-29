@@ -2,8 +2,9 @@
 //  PasscodeHubView.swift
 //  Jelly
 //
-//  Passcode theme area: own dashboard with catalog, library, .passthm import,
-//  an interactive keypad preview and apply / restore actions.
+//  Passcode customization: a menu of catalog, library, photo editing and key
+//  style actions (reference layout in Jelly's own style), an interactive
+//  lockscreen-style keypad preview, and apply / restore actions.
 //
 
 import SwiftUI
@@ -17,27 +18,36 @@ struct PasscodeHubView: View {
 
     @StateObject private var passcode = PasscodeStore()
     @State private var screen: Screen = .hub
-    @State private var showImporter = false
-    @State private var showPhotoPicker = false
+    @State private var activeSheet: ActiveSheet?
     @State private var importing = false
     @State private var entered = false
-    @State private var enteredDigits: String = ""
+    @State private var deleteConfirmID: String?
 
     @State private var draftImage: UIImage?
     @State private var draftSliced = true
     @State private var draftName = ""
-    @State private var draftKeyData: [String: Data] = [:]
-    @State private var draftKeys: [String: UIImage] = [:]
-    @State private var draftRendering = false
     @State private var removingBackground = false
     @State private var savingTheme = false
     @State private var loadingPhoto = false
-    @State private var renderTask: Task<Void, Never>?
 
     private enum Screen {
         case hub
         case catalog
         case library
+    }
+
+    private enum ActiveSheet: Identifiable {
+        case importer
+        case photoPicker
+        case save
+
+        var id: Int {
+            switch self {
+            case .importer: return 0
+            case .photoPicker: return 1
+            case .save: return 2
+            }
+        }
     }
 
     private var tendiesType: UTType {
@@ -46,7 +56,7 @@ struct PasscodeHubView: View {
 
     var body: some View {
         ZStack {
-            JellyBackground(animated: false)
+            JellyBackground()
             switch screen {
             case .hub:
                 hubScreen
@@ -63,16 +73,8 @@ struct PasscodeHubView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $showImporter) {
-            DocumentPicker(
-                contentTypes: [tendiesType, .zip],
-                onPick: { urls in
-                    showImporter = false
-                    if let url = urls.first { importFile(url) }
-                },
-                onCancel: { showImporter = false }
-            )
-            .ignoresSafeArea()
+        .sheet(item: $activeSheet) { sheet in
+            sheetContent(sheet)
         }
         .alert(item: $passcode.alert) { alert in
             var messageText: String?
@@ -86,6 +88,37 @@ struct PasscodeHubView: View {
                 message: messageText.map { Text($0) },
                 dismissButton: .default(Text(loc.t("common_ok")))
             )
+        }
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: ActiveSheet) -> some View {
+        switch sheet {
+        case .importer:
+            DocumentPicker(
+                contentTypes: [tendiesType, .zip],
+                onPick: { urls in
+                    activeSheet = nil
+                    if let url = urls.first { importFile(url) }
+                },
+                onCancel: { activeSheet = nil }
+            )
+            .ignoresSafeArea()
+        case .photoPicker:
+            PhotoPicker(
+                onPick: { image in handlePicked(image) },
+                onDismiss: { activeSheet = nil }
+            )
+            .ignoresSafeArea()
+            .interactiveDismissDisabled(true)
+        case .save:
+            PasscodeSaveSheet(initialName: draftName) { name in
+                let saved = await saveDraft(name: name)
+                if saved { activeSheet = nil }
+                return saved
+            }
+            .environmentObject(loc)
+            .jellySheetDetents()
         }
     }
 
@@ -105,38 +138,26 @@ struct PasscodeHubView: View {
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 10)
                     .animation(.easeOut(duration: 0.32), value: entered)
-                catalogHero
+                sectionLabel(loc.t("passcode_resources_section"))
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 14)
-                    .animation(.easeOut(duration: 0.36).delay(0.04), value: entered)
-                HStack(spacing: 12) {
-                    tile(
-                        icon: "square.stack.3d.up.fill",
-                        colors: JellyAccent.pair(.indigo),
-                        title: loc.t("passcode_library_title"),
-                        subtitle: passcode.themes.isEmpty
-                            ? loc.t("passcode_library_empty")
-                            : loc.f("wallpapers_library_sub_fmt", passcode.themes.count)
-                    ) {
-                        go(.library)
-                    }
-                    tile(
-                        icon: "tray.and.arrow.down.fill",
-                        colors: JellyAccent.pair(.teal),
-                        title: loc.t("passcode_import"),
-                        subtitle: importing ? loc.t("catalog_downloading") : loc.t("passcode_import_sub")
-                    ) {
-                        guard !importing else { return }
-                        JellyHaptics.soft()
-                        showImporter = true
-                    }
-                }
-                customThemeCard
+                    .animation(.easeOut(duration: 0.36).delay(0.03), value: entered)
+                resourcesMenu
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 14)
-                    .animation(.easeOut(duration: 0.36).delay(0.06), value: entered)
+                    .animation(.easeOut(duration: 0.36).delay(0.05), value: entered)
+                previewHeader
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 14)
+                    .animation(.easeOut(duration: 0.36).delay(0.08), value: entered)
                 previewSection
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 14)
+                    .animation(.easeOut(duration: 0.36).delay(0.1), value: entered)
                 actionsSection
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 14)
+                    .animation(.easeOut(duration: 0.36).delay(0.12), value: entered)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -174,347 +195,94 @@ struct PasscodeHubView: View {
         }
     }
 
-    private var catalogHero: some View {
-        Button {
-            go(.catalog)
-        } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    ToolIconTile(icon: "square.grid.2x2.fill", colors: JellyAccent.pair(.blue), size: 46)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.55))
-                        .frame(width: 32, height: 32)
-                        .background(Color.white.opacity(0.07), in: Circle())
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(loc.t("passcode_catalog_title"))
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.white)
-                    Text(loc.t("passcode_catalog_sub"))
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundColor(.white.opacity(0.58))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.shield")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(loc.t("passcode_catalog_badge"))
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .foregroundColor(.white.opacity(0.72))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.white.opacity(0.07), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-            }
-            .padding(18)
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 11.5, weight: .bold))
+            .kerning(1.1)
+            .foregroundColor(.white.opacity(0.45))
+            .padding(.leading, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 26, tint: JellyAccent.blue.opacity(0.10))
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.98))
     }
 
-    private func tile(
-        icon: String,
-        colors: [Color],
-        title: String,
-        subtitle: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                ToolIconTile(icon: icon, colors: colors, size: 42)
-                Spacer(minLength: 14)
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(subtitle)
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundColor(.white.opacity(0.52))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 136, alignment: .leading)
-            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035))
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.975))
-    }
-
-    // MARK: - Custom theme from photo
-
-    private var customThemeCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                ToolIconTile(icon: "paintbrush.pointed.fill", colors: JellyAccent.pair(.plum), size: 38)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(loc.t("passcode_editor_title"))
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundColor(.white)
-                    Text(loc.t("passcode_editor_sub"))
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(.white.opacity(0.55))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 6)
-                if draftImage != nil {
-                    Button {
-                        JellyHaptics.soft()
-                        clearDraft()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white.opacity(0.85))
-                            .frame(width: 28, height: 28)
-                            .background(Color.white.opacity(0.08), in: Circle())
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-                    }
-                    .buttonStyle(JellyPressableStyle(scale: 0.88, hapticOnPress: false))
-                    .accessibilityLabel(loc.t("common_cancel"))
-                }
-            }
-            if let draftImage {
-                draftImageCard(draftImage)
-                draftActions
-                draftModeSelector
-                draftNameField
-                draftSaveButton
-            } else {
-                photoPickButton
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 24, tint: Color.white.opacity(0.035))
-        .sheet(isPresented: $showPhotoPicker) {
-            PhotoPicker(
-                onPick: { image in handlePicked(image) },
-                onDismiss: { showPhotoPicker = false }
-            )
-            .ignoresSafeArea()
-            .interactiveDismissDisabled(true)
-        }
-    }
-
-    private var photoPickButton: some View {
-        Button {
-            guard !loadingPhoto else { return }
-            JellyHaptics.soft()
-            loadingPhoto = true
-            showPhotoPicker = true
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(Color.white.opacity(0.08))
-                        .frame(width: 42, height: 42)
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-                    if loadingPhoto {
-                        ProgressView().tint(.white).scaleEffect(0.75)
-                    } else {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.85))
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(loc.t(loadingPhoto ? "passcode_editor_photo_loading" : "passcode_editor_pick"))
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundColor(.white)
-                    Text(loc.t("passcode_editor_pick_sub"))
-                        .font(.system(size: 11.5, weight: .regular))
-                        .foregroundColor(.white.opacity(0.52))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.35))
-            }
-            .padding(12)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-            )
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.98, hapticOnPress: false))
-    }
-
-    private func draftImageCard(_ image: UIImage) -> some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.12, green: 0.12, blue: 0.14),
-                    Color(red: 0.05, green: 0.05, blue: 0.06)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .padding(8)
-            if removingBackground {
-                ZStack {
-                    Color.black.opacity(0.5)
-                    VStack(spacing: 8) {
-                        ProgressView().tint(.white)
-                        Text(loc.t("passcode_editor_removing_bg"))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundColor(.white.opacity(0.85))
-                    }
-                }
-            }
-        }
-        .frame(height: 190)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
-    }
-
-    private var draftActions: some View {
-        HStack(spacing: 10) {
-            Button {
-                guard !removingBackground else { return }
+    private var resourcesMenu: some View {
+        var entries: [ToolMenuEntry] = [
+            ToolMenuEntry(
+                icon: "square.grid.2x2.fill",
+                colors: JellyAccent.pair(.blue),
+                title: loc.t("passcode_catalog_title"),
+                subtitle: loc.t("passcode_catalog_menu_sub")
+            ) {
+                go(.catalog)
+            },
+            ToolMenuEntry(
+                icon: "tray.and.arrow.down.fill",
+                colors: JellyAccent.pair(.teal),
+                title: loc.t("passcode_import"),
+                subtitle: importing ? loc.t("catalog_downloading") : loc.t("passcode_import_sub")
+            ) {
+                guard !importing else { return }
                 JellyHaptics.soft()
-                loadingPhoto = true
-                showPhotoPicker = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "photo.on.rectangle")
-                    Text(loc.t("passcode_editor_change"))
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(JellySecondaryButtonStyle())
-            .disabled(removingBackground)
-
-            Button {
+                activeSheet = .importer
+            },
+            ToolMenuEntry(
+                icon: "square.stack.3d.up.fill",
+                colors: JellyAccent.pair(.indigo),
+                title: loc.t("passcode_library_title"),
+                value: "\(passcode.themes.count)"
+            ) {
+                go(.library)
+            },
+            ToolMenuEntry(
+                icon: draftImage == nil ? "photo.badge.plus" : "photo.on.rectangle",
+                colors: JellyAccent.pair(.amber),
+                title: loc.t(draftImage == nil ? "passcode_editor_add_image" : "passcode_editor_replace_image"),
+                value: loadingPhoto ? "…" : nil
+            ) {
+                openPhotoPicker()
+            },
+            ToolMenuEntry(
+                icon: "wand.and.stars",
+                colors: JellyAccent.pair(.red),
+                title: loc.t("passcode_editor_remove_bg"),
+                subtitle: removingBackground ? loc.t("passcode_editor_removing_bg") : nil
+            ) {
                 removeDraftBackground()
-            } label: {
-                HStack(spacing: 6) {
-                    if removingBackground {
-                        ProgressView().tint(.white).scaleEffect(0.72)
-                    } else {
-                        Image(systemName: "wand.and.stars")
-                    }
-                    Text(loc.t(removingBackground ? "passcode_editor_removing_bg" : "passcode_editor_remove_bg"))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .frame(maxWidth: .infinity)
+            },
+            ToolMenuEntry(
+                icon: draftSliced ? "circle.grid.3x3.fill" : "photo.fill",
+                colors: JellyAccent.pair(.slate),
+                title: loc.t(draftSliced ? "passcode_editor_switch_to_full" : "passcode_editor_switch_to_circles"),
+                value: loc.t(draftSliced ? "passcode_editor_mode_circles" : "passcode_editor_mode_full")
+            ) {
+                toggleDraftMode()
+            },
+            ToolMenuEntry(
+                icon: "square.and.arrow.down.fill",
+                colors: JellyAccent.pair(.plum),
+                title: loc.t("passcode_editor_save")
+            ) {
+                requestSave()
             }
-            .buttonStyle(JellySecondaryButtonStyle())
-            .disabled(removingBackground)
-        }
-    }
-
-    private var draftModeSelector: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                modePill(sliced: true, icon: "circle.grid.3x3.fill", titleKey: "passcode_editor_mode_circles")
-                modePill(sliced: false, icon: "photo.fill", titleKey: "passcode_editor_mode_full")
-            }
-            Text(loc.t(draftSliced ? "passcode_editor_mode_circles_sub" : "passcode_editor_mode_full_sub"))
-                .font(.system(size: 11.5, weight: .regular))
-                .foregroundColor(.white.opacity(0.5))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func modePill(sliced target: Bool, icon: String, titleKey: String) -> some View {
-        let selected = draftSliced == target
-        return Button {
-            setDraftSliced(target)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 12.5, weight: .semibold))
-                Text(loc.t(titleKey))
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundColor(selected ? .black : .white.opacity(0.85))
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity)
-            .frame(height: 40)
-            .background(selected ? Color.white : Color.white.opacity(0.06), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0.0 : 0.14), lineWidth: 1))
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.96, hapticOnPress: false))
-        .animation(.easeInOut(duration: 0.18), value: selected)
-    }
-
-    private var draftNameField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "tag")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white.opacity(0.45))
-            TextField(
-                "",
-                text: $draftName,
-                prompt: Text(loc.t("passcode_editor_name_placeholder")).foregroundColor(.white.opacity(0.42))
+        ]
+        if draftImage != nil {
+            entries.insert(
+                ToolMenuEntry(
+                    icon: "trash.fill",
+                    colors: JellyAccent.pair(.slate),
+                    title: loc.t("passcode_editor_discard"),
+                    destructive: true,
+                    showsChevron: false
+                ) {
+                    JellyHaptics.soft()
+                    clearDraft()
+                },
+                at: 6
             )
-            .font(.system(size: 14.5, weight: .medium))
-            .foregroundColor(.white)
-            .submitLabel(.done)
-            if !draftName.isEmpty {
-                Button {
-                    draftName = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.45))
-                }
-                .buttonStyle(.plain)
-            }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
-    }
-
-    private var draftSaveButton: some View {
-        Button {
-            saveDraft()
-        } label: {
-            HStack(spacing: 8) {
-                if savingTheme {
-                    ProgressView().tint(.black)
-                    Text(loc.t("passcode_editor_saving"))
-                } else {
-                    Image(systemName: "square.and.arrow.down")
-                    Text(loc.t("passcode_editor_save"))
-                }
-            }
-        }
-        .buttonStyle(JellyPrimaryButtonStyle())
-        .disabled(savingTheme || removingBackground)
+        return ToolMenuCard(entries: entries)
     }
 
     // MARK: - Preview
-
-    private var displayedKeys: [String: UIImage] {
-        draftImage != nil ? draftKeys : passcode.selectedKeys
-    }
 
     private var displayedThemeName: String? {
         if draftImage != nil {
@@ -524,206 +292,80 @@ struct PasscodeHubView: View {
         return passcode.selectedTheme?.name
     }
 
-    private func handlePicked(_ image: UIImage?) {
-        loadingPhoto = false
-        guard let image else { return }
-        draftImage = PasscodeImageTools.prepare(image)
-        removingBackground = false
-        renderDraft()
-    }
-
-    private func clearDraft() {
-        renderTask?.cancel()
-        renderTask = nil
-        draftImage = nil
-        draftName = ""
-        draftSliced = true
-        draftKeyData = [:]
-        draftKeys = [:]
-        draftRendering = false
-        removingBackground = false
-        loadingPhoto = false
-    }
-
-    private func setDraftSliced(_ value: Bool) {
-        guard draftSliced != value else { return }
-        JellyHaptics.selection()
-        draftSliced = value
-        renderDraft()
-    }
-
-    private func renderDraft() {
-        renderTask?.cancel()
-        guard let draftImage else {
-            draftKeyData = [:]
-            draftKeys = [:]
-            draftRendering = false
-            return
-        }
-        draftRendering = true
-        let sliced = draftSliced
-        renderTask = Task { @MainActor in
-            let data = PasscodeThemeRenderer.keyImages(from: draftImage, sliced: sliced)
-            guard !Task.isCancelled else { return }
-            var images: [String: UIImage] = [:]
-            for (digit, keyData) in data {
-                if let image = PasscodeImageTools.previewKeyImage(data: keyData, digit: digit) {
-                    images[digit] = image
-                }
+    private var previewHeader: some View {
+        HStack(spacing: 8) {
+            Text(loc.t("passcode_preview_section").uppercased())
+                .font(.system(size: 11.5, weight: .bold))
+                .kerning(1.1)
+                .foregroundColor(.white.opacity(0.45))
+                .padding(.leading, 4)
+            Spacer(minLength: 4)
+            if let name = displayedThemeName {
+                Text(name)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.75))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             }
-            draftKeyData = data
-            draftKeys = images
-            draftRendering = false
-        }
-    }
-
-    private func removeDraftBackground() {
-        guard let draftImage, !removingBackground else { return }
-        guard PasscodeBackgroundRemover.isAvailable else {
-            passcode.alert = StoreAlert(titleKey: "passcode_editor_bg_unavailable", messageKey: nil, detail: nil)
-            return
-        }
-        JellyHaptics.soft()
-        removingBackground = true
-        Task {
-            let result = await PasscodeBackgroundRemover.removeBackground(from: draftImage)
-            removingBackground = false
-            if let result {
-                self.draftImage = result
-                renderDraft()
-                JellyHaptics.success()
-            } else {
-                JellyHaptics.error()
-                passcode.alert = StoreAlert(titleKey: "passcode_editor_bg_failed", messageKey: nil, detail: nil)
+            HStack(spacing: 5) {
+                Image(systemName: "iphone")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(DeviceCatalog.current.modelName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
             }
-        }
-    }
-
-    private func saveDraft() {
-        guard let draftImage, !savingTheme, !removingBackground else { return }
-        JellyHaptics.soft()
-        let sliced = draftSliced
-        let data = PasscodeThemeRenderer.keyImages(from: draftImage, sliced: sliced)
-        guard !data.isEmpty else {
-            passcode.alert = StoreAlert(titleKey: "passcode_editor_save_failed", messageKey: nil, detail: nil)
-            return
-        }
-        let preview = PasscodeThemeRenderer.previewImage(keys: data)
-        let trimmed = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let themeName = trimmed.isEmpty ? loc.t("passcode_editor_name_default") : trimmed
-        savingTheme = true
-        Task {
-            let result = await passcode.createCustomTheme(name: themeName, keys: data, previewData: preview)
-            savingTheme = false
-            switch result {
-            case .success:
-                JellyHaptics.success()
-                clearDraft()
-            case .failure(let error):
-                JellyHaptics.error()
-                passcode.alert = StoreAlert(
-                    titleKey: "passcode_editor_save_failed",
-                    messageKey: nil,
-                    detail: error.localizedDescription
-                )
-            }
+            .foregroundColor(.white.opacity(0.75))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            .layoutPriority(1)
         }
     }
 
     private var previewSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(loc.t("passcode_preview_section").uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .kerning(1.2)
-                    .foregroundColor(.white.opacity(0.42))
-                    .padding(.leading, 4)
-                if draftRendering && draftImage != nil {
-                    ProgressView()
-                        .tint(.white.opacity(0.6))
-                        .scaleEffect(0.7)
-                }
-                Spacer()
-                if let name = displayedThemeName {
-                    Text(name)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.65))
-                        .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.07), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                }
+        let style: PasscodeKeypadPreview.Style
+        var background: UIImage?
+        if let draftImage {
+            if draftSliced {
+                style = .translucent
+                background = draftImage
+            } else {
+                style = .wholePhoto(draftImage)
             }
-            VStack(spacing: 16) {
-                HStack(spacing: 12) {
-                    ForEach(0..<4, id: \.self) { index in
-                        Circle()
-                            .fill(index < enteredDigits.count ? Color.white : Color.white.opacity(0.18))
-                            .frame(width: 12, height: 12)
-                            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: enteredDigits.count)
-                    }
+        } else if let theme = passcode.selectedTheme {
+            if let photo = passcode.backgroundImage(for: theme) {
+                if theme.slicedKeys == false {
+                    style = .wholePhoto(photo)
+                } else {
+                    style = .translucent
+                    background = photo
                 }
-                .padding(.top, 4)
-                VStack(spacing: 12) {
-                    ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
-                        HStack(spacing: 14) {
-                            ForEach(row, id: \.self) { digit in
-                                keyButton("\(digit)")
-                            }
+            } else {
+                style = .themeKeys(passcode.selectedKeys)
+            }
+        } else {
+            style = .translucent
+        }
+        return PasscodeKeypadPreview(style: style, backgroundImage: background)
+            .overlay {
+                if removingBackground {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .fill(Color.black.opacity(0.5))
+                        VStack(spacing: 8) {
+                            ProgressView().tint(.white)
+                            Text(loc.t("passcode_editor_removing_bg"))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.9))
                         }
                     }
-                    HStack(spacing: 14) {
-                        Color.clear.frame(width: 70, height: 70)
-                        keyButton("0")
-                        deleteKey
-                    }
-                }
-                Text(loc.t("passcode_preview_hint"))
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundColor(.white.opacity(0.42))
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.vertical, 18)
-            .frame(maxWidth: .infinity)
-            .jellyGlass(cornerRadius: 26, tint: Color.white.opacity(0.03))
-        }
-    }
-
-    private func keyButton(_ digit: String) -> some View {
-        Button {
-            JellyHaptics.tap()
-            if enteredDigits.count < 4 {
-                enteredDigits.append(digit)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    if enteredDigits.count == 4 {
-                        withAnimation(.easeOut(duration: 0.25)) { enteredDigits = "" }
-                    }
                 }
             }
-        } label: {
-            KeypadKeyView(digit: digit, image: displayedKeys[digit])
-                .frame(width: 70, height: 70)
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.9))
-    }
-
-    private var deleteKey: some View {
-        Button {
-            JellyHaptics.soft()
-            if !enteredDigits.isEmpty { enteredDigits.removeLast() }
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(Color.white.opacity(0.08))
-                    .frame(width: 70, height: 70)
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                Image(systemName: "delete.left")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.85))
-            }
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.9))
     }
 
     // MARK: - Actions
@@ -755,7 +397,6 @@ struct PasscodeHubView: View {
                 .padding(.horizontal, 4)
             }
             Button {
-                if !enteredDigits.isEmpty { enteredDigits = "" }
                 passcode.applySelected(engine: engine)
             } label: {
                 HStack(spacing: 8) {
@@ -785,6 +426,99 @@ struct PasscodeHubView: View {
         }
     }
 
+    // MARK: - Draft editing
+
+    private func openPhotoPicker() {
+        guard !loadingPhoto, !removingBackground else { return }
+        JellyHaptics.soft()
+        loadingPhoto = true
+        activeSheet = .photoPicker
+    }
+
+    private func handlePicked(_ image: UIImage?) {
+        loadingPhoto = false
+        guard let image else { return }
+        draftImage = PasscodeImageTools.prepare(image)
+        removingBackground = false
+    }
+
+    private func clearDraft() {
+        draftImage = nil
+        draftName = ""
+        draftSliced = true
+        removingBackground = false
+        loadingPhoto = false
+    }
+
+    private func toggleDraftMode() {
+        JellyHaptics.selection()
+        draftSliced.toggle()
+    }
+
+    private func removeDraftBackground() {
+        guard !removingBackground else { return }
+        guard let draftImage else {
+            JellyHaptics.warning()
+            passcode.alert = StoreAlert(titleKey: "passcode_editor_no_image", messageKey: nil, detail: nil)
+            return
+        }
+        guard PasscodeBackgroundRemover.isAvailable else {
+            passcode.alert = StoreAlert(titleKey: "passcode_editor_bg_unavailable", messageKey: nil, detail: nil)
+            return
+        }
+        JellyHaptics.soft()
+        removingBackground = true
+        Task {
+            let result = await PasscodeBackgroundRemover.removeBackground(from: draftImage)
+            removingBackground = false
+            if let result {
+                self.draftImage = result
+                JellyHaptics.success()
+            } else {
+                JellyHaptics.error()
+                passcode.alert = StoreAlert(titleKey: "passcode_editor_bg_failed", messageKey: nil, detail: nil)
+            }
+        }
+    }
+
+    private func requestSave() {
+        guard draftImage != nil else {
+            JellyHaptics.warning()
+            passcode.alert = StoreAlert(titleKey: "passcode_editor_no_image", messageKey: nil, detail: nil)
+            return
+        }
+        guard !removingBackground, !savingTheme else { return }
+        JellyHaptics.soft()
+        activeSheet = .save
+    }
+
+    private func saveDraft(name: String) async -> Bool {
+        guard let draftImage, !savingTheme, !removingBackground else { return false }
+        let sliced = draftSliced
+        let keys = PasscodeThemeRenderer.keyImages(from: draftImage, sliced: sliced)
+        guard !keys.isEmpty else { return false }
+        let preview = PasscodeThemeRenderer.previewImage(keys: keys)
+        let background = draftImage.jpegData(compressionQuality: 0.82) ?? draftImage.pngData()
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let themeName = trimmed.isEmpty ? loc.t("passcode_editor_name_default") : trimmed
+        savingTheme = true
+        let result = await passcode.createCustomTheme(
+            name: themeName,
+            keys: keys,
+            previewData: preview,
+            backgroundData: background,
+            sliced: sliced
+        )
+        savingTheme = false
+        if case .success = result {
+            JellyHaptics.success()
+            clearDraft()
+            return true
+        }
+        JellyHaptics.error()
+        return false
+    }
+
     // MARK: - Library
 
     private var libraryScreen: some View {
@@ -793,6 +527,7 @@ struct PasscodeHubView: View {
                 HStack(spacing: 12) {
                     Button {
                         JellyHaptics.soft()
+                        deleteConfirmID = nil
                         go(.hub)
                     } label: {
                         Image(systemName: "chevron.left")
@@ -826,6 +561,10 @@ struct PasscodeHubView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 60)
                 } else {
+                    Text(loc.t("passcode_library_hint"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(.white.opacity(0.45))
+                        .padding(.leading, 4)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
                         ForEach(passcode.themes) { theme in
                             libraryTile(theme)
@@ -841,61 +580,103 @@ struct PasscodeHubView: View {
 
     private func libraryTile(_ theme: PasscodeTheme) -> some View {
         let selected = passcode.selectedID == theme.id
-        return Button {
-            passcode.select(theme)
-        } label: {
-            VStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color.white.opacity(0.05))
-                    if let preview = passcode.previewImage(for: theme) {
-                        Image(uiImage: preview)
-                            .resizable()
-                            .scaledToFit()
-                            .padding(6)
-                    } else {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.3))
-                    }
+        let isDeleting = deleteConfirmID == theme.id
+        return VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.white.opacity(0.05))
+                if let preview = passcode.previewImage(for: theme) {
+                    Image(uiImage: preview)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(6)
+                } else {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.3))
                 }
-                .frame(height: 150)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(selected ? Color.white.opacity(0.7) : Color.white.opacity(0.12), lineWidth: selected ? 1.5 : 1)
-                )
-                .overlay(alignment: .topTrailing) {
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(.white)
-                            .shadow(color: .black.opacity(0.6), radius: 3, x: 0, y: 1)
-                            .padding(6)
-                    }
+                if isDeleting {
+                    deleteOverlay(theme)
                 }
-                Text(theme.name)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.9))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .frame(height: 30, alignment: .top)
             }
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.96, hapticOnPress: false))
-        .overlay(alignment: .topLeading) {
-            Button {
+            .frame(height: 150)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(
+                        isDeleting
+                            ? JellyPalette.error.opacity(0.85)
+                            : Color.white.opacity(selected ? 0.7 : 0.12),
+                        lineWidth: isDeleting ? 2 : (selected ? 1.5 : 1)
+                    )
+            )
+            .overlay(alignment: .topTrailing) {
+                if selected && !isDeleting {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 3, x: 0, y: 1)
+                        .padding(6)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onTapGesture {
+                guard !isDeleting else { return }
+                passcode.select(theme)
+            }
+            .onLongPressGesture(minimumDuration: 0.25) {
                 JellyHaptics.medium()
-                passcode.delete(theme)
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .frame(width: 26, height: 26)
-                    .background(Color.black.opacity(0.5), in: Circle())
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    deleteConfirmID = theme.id
+                }
             }
-            .buttonStyle(JellyPressableStyle(scale: 0.88, hapticOnPress: false))
-            .padding(6)
+            Text(theme.name)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white.opacity(0.9))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(height: 30, alignment: .top)
+        }
+        .animation(.easeInOut(duration: 0.14), value: isDeleting)
+    }
+
+    private func deleteOverlay(_ theme: PasscodeTheme) -> some View {
+        ZStack {
+            Color.black.opacity(0.6)
+            VStack(spacing: 8) {
+                Button {
+                    JellyHaptics.medium()
+                    passcode.delete(theme)
+                    deleteConfirmID = nil
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(loc.t("common_delete"))
+                    }
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 16)
+                    .background(JellyPalette.error.opacity(0.95), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                }
+                .buttonStyle(JellyPressableStyle(scale: 0.94))
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.12)) {
+                        deleteConfirmID = nil
+                    }
+                } label: {
+                    Text(loc.t("common_cancel"))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.8))
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 10)
+                }
+                .buttonStyle(JellyPressableStyle(scale: 0.92))
+            }
         }
     }
 
@@ -923,26 +704,261 @@ struct PasscodeHubView: View {
     }
 }
 
-struct KeypadKeyView: View {
-    let digit: String
-    let image: UIImage?
+// MARK: - Interactive keypad preview
+
+private struct PasscodeKeypadPreview: View {
+    enum Style {
+        /// Frosted translucent circles over the picture background.
+        case translucent
+        /// The whole picture inside every key.
+        case wholePhoto(UIImage)
+        /// Key artwork of a downloaded theme.
+        case themeKeys([String: UIImage])
+    }
+
+    let style: Style
+    let backgroundImage: UIImage?
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(915.0 / 1148.0, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let cellW = w / 3
+                    let cellH = h / 4
+                    let side = min(cellW, cellH) * 0.80
+                    ZStack {
+                        previewBackground(w: w, h: h)
+                        VStack(spacing: 0) {
+                            ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
+                                HStack(spacing: 0) {
+                                    ForEach(row, id: \.self) { digit in
+                                        keyButton("\(digit)", side: side)
+                                    }
+                                }
+                                .frame(height: cellH)
+                            }
+                            HStack(spacing: 0) {
+                                Color.clear
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                keyButton("0", side: side)
+                                deleteButton(side: side)
+                            }
+                            .frame(height: cellH)
+                        }
+                        .frame(width: w, height: h)
+                    }
+                    .frame(width: w, height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 10)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private func previewBackground(w: CGFloat, h: CGFloat) -> some View {
+        if let backgroundImage {
+            Image(uiImage: backgroundImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: w, height: h)
+                .clipped()
+            Color.black.opacity(0.06)
+        } else {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.12, green: 0.12, blue: 0.14),
+                    Color(red: 0.05, green: 0.05, blue: 0.06)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+    }
+
+    private func keyButton(_ digit: String, side: CGFloat) -> some View {
+        Button {
+            JellyHaptics.tap()
+        } label: {
+            keyVisual(digit, side: side)
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.92, hapticOnPress: false))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityLabel(digit)
+    }
+
+    private func deleteButton(side: CGFloat) -> some View {
+        Button {
+            JellyHaptics.soft()
+        } label: {
+            ZStack {
+                glassCircle
+                Image(systemName: "delete.left")
+                    .font(.system(size: side * 0.30, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.85))
+            }
+            .frame(width: side, height: side)
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.92, hapticOnPress: false))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func keyVisual(_ digit: String, side: CGFloat) -> some View {
+        ZStack {
+            switch style {
+            case .translucent:
+                glassCircle
+            case .wholePhoto(let photo):
+                glassCircle
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(side * 0.15)
+                    .opacity(0.90)
+            case .themeKeys(let keys):
+                if let image = keys[digit] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: side, height: side)
+                    Circle()
+                        .fill(Color.white.opacity(0.10))
+                } else {
+                    glassCircle
+                }
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .strokeBorder(Color.white.opacity(0.20), lineWidth: 1)
+        )
+    }
+
+    private var glassCircle: some View {
+        ZStack {
+            Circle().fill(.ultraThinMaterial)
+            Circle().fill(Color.white.opacity(0.07))
+            Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+        }
+    }
+}
+
+// MARK: - Save theme sheet
+
+private struct PasscodeSaveSheet: View {
+    @EnvironmentObject private var loc: Localizer
+    @Environment(\.dismiss) private var dismiss
+    let onSave: (String) async -> Bool
+
+    @State private var name: String
+    @State private var saving = false
+    @State private var errorText: String?
+
+    init(initialName: String, onSave: @escaping (String) async -> Bool) {
+        self.onSave = onSave
+        _name = State(initialValue: initialName)
+    }
 
     var body: some View {
         ZStack {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+            JellyBackground()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    ToolIconTile(icon: "square.and.arrow.down.fill", colors: JellyAccent.pair(.plum), size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(loc.t("passcode_editor_save"))
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundColor(.white)
+                        Text(loc.t("passcode_save_sheet_sub"))
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundColor(.white.opacity(0.55))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                TextField(
+                    "",
+                    text: $name,
+                    prompt: Text(loc.t("passcode_editor_name_placeholder")).foregroundColor(.white.opacity(0.42))
+                )
+                .font(.system(size: 15.5, weight: .medium))
+                .foregroundColor(.white)
+                .submitLabel(.done)
+                .onSubmit { if !saving { save() } }
+                .padding(.horizontal, 15)
+                .frame(height: 48)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                )
+                if let errorText {
+                    Text(errorText)
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundColor(JellyPalette.error)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        JellyHaptics.soft()
+                        dismiss()
+                    } label: {
+                        Text(loc.t("common_cancel"))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(JellySecondaryButtonStyle())
+                    .disabled(saving)
+
+                    Button {
+                        save()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if saving {
+                                ProgressView().tint(.black)
+                            } else {
+                                Image(systemName: "square.and.arrow.down")
+                            }
+                            Text(loc.t(saving ? "passcode_editor_saving" : "passcode_editor_save"))
+                        }
+                    }
+                    .buttonStyle(JellyPrimaryButtonStyle())
+                    .disabled(saving)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 22)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func save() {
+        guard !saving else { return }
+        JellyHaptics.soft()
+        saving = true
+        errorText = nil
+        let value = name
+        Task {
+            let ok = await onSave(value)
+            saving = false
+            if ok {
+                JellyHaptics.success()
+                dismiss()
             } else {
-                Circle()
-                    .fill(Color.white.opacity(0.10))
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                Text(digit)
-                    .font(.system(size: 26, weight: .regular))
-                    .foregroundColor(.white)
+                JellyHaptics.error()
+                errorText = loc.t("passcode_editor_save_failed")
             }
         }
-        .clipShape(Circle())
     }
 }

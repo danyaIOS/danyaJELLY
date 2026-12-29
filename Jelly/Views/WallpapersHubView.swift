@@ -45,7 +45,7 @@ struct WallpapersHubView: View {
 
     var body: some View {
         ZStack {
-            JellyBackground(animated: false)
+            JellyBackground()
             switch screen {
             case .hub:
                 hubScreen

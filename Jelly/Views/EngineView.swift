@@ -17,7 +17,7 @@ struct EngineView: View {
 
     var body: some View {
         ZStack {
-            JellyBackground(animated: false)
+            JellyBackground()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     header

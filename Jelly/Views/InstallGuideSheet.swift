@@ -18,7 +18,7 @@ struct InstallGuideSheet: View {
 
     var body: some View {
         ZStack {
-            JellyBackground(animated: false)
+            JellyBackground()
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 9) {

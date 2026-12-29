@@ -23,6 +23,12 @@ struct PasscodeTheme: Identifiable, Codable, Equatable {
     var keyFiles: [String: String]
     var importedAt: Date
     var isImported: Bool
+    /// Custom themes built from a photo keep the picture itself so the
+    /// interactive preview can show it as the lockscreen background.
+    var backgroundFile: String? = nil
+    /// Whether the custom theme's keys are photo slices (true) or the whole
+    /// picture on every key (false).
+    var slicedKeys: Bool? = nil
 }
 
 struct PasscodeCatalogItem: Identifiable, Equatable {
@@ -461,14 +467,13 @@ enum PasscodeInstaller {
 @MainActor
 final class PasscodeStore: ObservableObject {
     @Published private(set) var themes: [PasscodeTheme] = []
-    @Published var selectedID: String? {
-        didSet { UserDefaults.standard.set(selectedID, forKey: Self.selectedKey) }
-    }
+    /// Selection is kept for the current visit only: leaving the passcode
+    /// section resets the preview while every theme stays in «Мои темы».
+    @Published var selectedID: String?
     @Published var alert: StoreAlert?
     @Published var applying = false
     @Published private(set) var selectedKeys: [String: UIImage] = [:]
 
-    private static let selectedKey = "jelly.passcode.selected.v1"
     private let fm = FileManager.default
     let vaultRoot: URL
     private let images = PasscodeImageCache()
@@ -486,10 +491,6 @@ final class PasscodeStore: ObservableObject {
         recoverMissingThemes()
         themes.sort { $0.importedAt > $1.importedAt }
         ensureThemeMetadata()
-        selectedID = UserDefaults.standard.string(forKey: Self.selectedKey)
-        if selectedID == nil || !themes.contains(where: { $0.id == selectedID }) {
-            selectedID = themes.first?.id
-        }
         refreshSelectedKeys()
     }
 
@@ -507,6 +508,11 @@ final class PasscodeStore: ObservableObject {
 
     func previewImage(for theme: PasscodeTheme) -> UIImage? {
         guard let name = theme.previewFile else { return nil }
+        return images.image(named: name, in: directory(for: theme))
+    }
+
+    func backgroundImage(for theme: PasscodeTheme) -> UIImage? {
+        guard let name = theme.backgroundFile else { return nil }
         return images.image(named: name, in: directory(for: theme))
     }
 
@@ -580,7 +586,8 @@ final class PasscodeStore: ObservableObject {
             previewFile: files.contains("preview.png") ? "preview.png" : nil,
             keyFiles: keyFiles,
             importedAt: created,
-            isImported: true
+            isImported: true,
+            backgroundFile: files.contains("background.jpg") ? "background.jpg" : nil
         )
         if let data = try? JSONEncoder().encode(theme) {
             try? data.write(to: metaURL, options: .atomic)

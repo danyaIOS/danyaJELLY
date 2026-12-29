@@ -323,7 +323,9 @@ extension PasscodeStore {
     func createCustomTheme(
         name: String,
         keys: [String: Data],
-        previewData: Data?
+        previewData: Data?,
+        backgroundData: Data?,
+        sliced: Bool
     ) async -> Result<PasscodeTheme, Error> {
         let vault = vaultRoot
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -353,6 +355,11 @@ extension PasscodeStore {
                         try? previewData.write(to: dir.appendingPathComponent("preview.png"), options: .atomic)
                         previewFile = "preview.png"
                     }
+                    var backgroundFile: String?
+                    if let backgroundData {
+                        try? backgroundData.write(to: dir.appendingPathComponent("background.jpg"), options: .atomic)
+                        backgroundFile = "background.jpg"
+                    }
                     let archiveName = "theme.passthm"
                     let archiveURL = dir.appendingPathComponent(archiveName)
                     if fm.fileExists(atPath: archiveURL.path) { try fm.removeItem(at: archiveURL) }
@@ -366,7 +373,9 @@ extension PasscodeStore {
                         previewFile: previewFile,
                         keyFiles: keyFiles,
                         importedAt: Date(),
-                        isImported: true
+                        isImported: true,
+                        backgroundFile: backgroundFile,
+                        slicedKeys: sliced
                     )
                     if let meta = try? JSONEncoder().encode(theme) {
                         try? meta.write(to: dir.appendingPathComponent("meta.json"), options: .atomic)

@@ -22,6 +22,22 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Clear Swift Package caches
+        run: |
+          rm -rf "$HOME/Library/Caches/org.swift.swiftpm"
+          rm -rf "$HOME/Library/org.swift.swiftpm"
+          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"
+
+      - name: Resolve Swift Packages
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project Jelly.xcodeproj \
+            -scheme Jelly \
+            -derivedDataPath build \
+            -clonedSourcePackagesDirPath build/SourcePackages
+
       - name: Build unsigned IPA
         run: |
           set -euo pipefail
@@ -31,6 +47,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            -clonedSourcePackagesDirPath build/SourcePackages \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \

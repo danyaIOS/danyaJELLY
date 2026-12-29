@@ -166,13 +166,15 @@ enum PasscodeThemeRenderer {
     /// Renders the chosen picture into TelephonyUI key images. In sliced mode
     /// the picture is split across the keypad grid; in full mode every key
     /// shows the whole picture. No digits are drawn — iOS renders them.
+    /// The tiles stay transparent, so a picture with its background removed
+    /// keeps a real transparent background on the phone.
     static func keyImages(from image: UIImage, sliced: Bool) -> [String: Data] {
         let digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
         guard image.size.width > 0, image.size.height > 0 else { return [:] }
         var result: [String: Data] = [:]
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
-        format.opaque = true
+        format.opaque = false
 
         if sliced {
             let canvasSize = CGSize(width: keySize.width * 3, height: keySize.height * 4)
@@ -180,9 +182,7 @@ enum PasscodeThemeRenderer {
             for digit in digits {
                 let size = digit == "0" ? bottomRowSize : keySize
                 let renderer = UIGraphicsImageRenderer(size: size, format: format)
-                let data = renderer.image { context in
-                    UIColor(white: 0.055, alpha: 1).setFill()
-                    context.fill(CGRect(origin: .zero, size: size))
+                let data = renderer.image { _ in
                     if digit == "0" {
                         canvas.draw(in: CGRect(
                             x: 0,
@@ -206,9 +206,7 @@ enum PasscodeThemeRenderer {
             for digit in digits {
                 let size = digit == "0" ? bottomRowSize : keySize
                 let renderer = UIGraphicsImageRenderer(size: size, format: format)
-                let data = renderer.image { context in
-                    UIColor(white: 0.055, alpha: 1).setFill()
-                    context.fill(CGRect(origin: .zero, size: size))
+                let data = renderer.image { _ in
                     if digit == "0" {
                         drawFit(image, in: CGRect(x: keySize.width, y: 0, width: keySize.width, height: keySize.height))
                     } else {
@@ -299,11 +297,9 @@ enum PasscodeThemeRenderer {
     private static func canvasImage(from image: UIImage, size: CGSize) -> UIImage {
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
-        format.opaque = true
+        format.opaque = false
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        return renderer.image { context in
-            UIColor(white: 0.055, alpha: 1).setFill()
-            context.fill(CGRect(origin: .zero, size: size))
+        return renderer.image { _ in
             let scale = max(size.width / image.size.width, size.height / image.size.height)
             let width = image.size.width * scale
             let height = image.size.height * scale
@@ -357,8 +353,8 @@ extension PasscodeStore {
                     }
                     var backgroundFile: String?
                     if let backgroundData {
-                        try? backgroundData.write(to: dir.appendingPathComponent("background.jpg"), options: .atomic)
-                        backgroundFile = "background.jpg"
+                        try? backgroundData.write(to: dir.appendingPathComponent("background.png"), options: .atomic)
+                        backgroundFile = "background.png"
                     }
                     let archiveName = "theme.passthm"
                     let archiveURL = dir.appendingPathComponent(archiveName)

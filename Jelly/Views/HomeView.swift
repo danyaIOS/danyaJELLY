@@ -107,18 +107,15 @@ struct HomeView: View {
                 }
                 onOpenSettings()
             } label: {
-                ZStack {
-                    Circle()
-                        .fill(JellyPalette.buttonGradient)
-                        .frame(width: 58, height: 58)
-                        .shadow(color: Color.black.opacity(0.5), radius: 14, x: 0, y: 8)
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(.black)
-                        .rotationEffect(.degrees(gearRotation))
-                }
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 27, weight: .semibold))
+                    .foregroundColor(JellyPalette.lightGray)
+                    .rotationEffect(.degrees(gearRotation))
+                    .shadow(color: Color.black.opacity(0.6), radius: 8, x: 0, y: 4)
+                    .frame(width: 46, height: 46)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
+            .buttonStyle(JellyPressableStyle(scale: 0.88, hapticOnPress: false))
             .accessibilityLabel(loc.t("tab_settings"))
         }
         .padding(.top, 4)
@@ -127,10 +124,10 @@ struct HomeView: View {
     // MARK: - Sections
 
     private var exploitSection: some View {
-        section(icon: "checkmark.shield.fill", titleKey: "home_exploit_section") {
+        section(icon: "bolt.fill", titleKey: "home_exploit_section") {
             ToolRowCard(
-                icon: "play.fill",
-                colors: JellyAccent.pair(.blue),
+                icon: "bolt.fill",
+                colors: JellyAccent.pair(.red),
                 title: loc.t("home_exploit_title"),
                 subtitle: loc.t(exploitSubtitleKey),
                 statusColor: engineColor
@@ -142,7 +139,7 @@ struct HomeView: View {
     }
 
     private var passcodeSection: some View {
-        section(icon: "lock.fill", titleKey: "home_passcode_section") {
+        section(icon: "circle.grid.3x3.fill", titleKey: "home_passcode_section") {
             ToolRowCard(
                 icon: "circle.grid.3x3.fill",
                 colors: JellyAccent.pair(.indigo),
@@ -157,8 +154,8 @@ struct HomeView: View {
     private var wallpapersSection: some View {
         section(icon: "photo.stack.fill", titleKey: "home_wallpapers_section") {
             ToolRowCard(
-                icon: "photo.on.rectangle.angled",
-                colors: JellyAccent.pair(.plum),
+                icon: "photo.stack.fill",
+                colors: JellyAccent.pair(.blue),
                 title: loc.t("home_wallpapers_title"),
                 subtitle: loc.t("home_wallpapers_sub")
             ) {
@@ -168,7 +165,7 @@ struct HomeView: View {
     }
 
     private var resolutionSection: some View {
-        section(icon: "rectangle.dashed", titleKey: "home_resolution_section") {
+        section(icon: "arrow.up.left.and.arrow.down.right", titleKey: "home_resolution_section") {
             ToolRowCard(
                 icon: "arrow.up.left.and.arrow.down.right",
                 colors: JellyAccent.pair(.teal),
@@ -183,12 +180,12 @@ struct HomeView: View {
     private var walletSection: some View {
         section(icon: "creditcard.fill", titleKey: "home_wallet_section") {
             ToolRowCard(
-                icon: "wallet.pass.fill",
+                icon: "creditcard.fill",
                 colors: JellyAccent.pair(.amber),
                 title: loc.t("home_wallet_title"),
                 subtitle: loc.t("home_wallet_sub")
             ) {
-                presentComingSoon(titleKey: "home_wallet_title", icon: "wallet.pass.fill", colors: JellyAccent.pair(.amber))
+                presentComingSoon(titleKey: "home_wallet_title", icon: "creditcard.fill", colors: JellyAccent.pair(.amber))
             }
         }
     }

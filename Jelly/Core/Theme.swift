@@ -61,13 +61,13 @@ enum JellyAccent {
         }
     }
 
-    static let blue = Color(red: 0.33, green: 0.52, blue: 0.86)
-    static let indigo = Color(red: 0.40, green: 0.43, blue: 0.80)
-    static let plum = Color(red: 0.58, green: 0.38, blue: 0.70)
-    static let teal = Color(red: 0.24, green: 0.60, blue: 0.62)
-    static let amber = Color(red: 0.80, green: 0.56, blue: 0.28)
-    static let red = Color(red: 0.84, green: 0.34, blue: 0.34)
-    static let slate = Color(red: 0.40, green: 0.44, blue: 0.52)
+    static let blue = Color(red: 0.18, green: 0.56, blue: 0.98)
+    static let indigo = Color(red: 0.42, green: 0.36, blue: 0.96)
+    static let plum = Color(red: 0.72, green: 0.30, blue: 0.93)
+    static let teal = Color(red: 0.10, green: 0.76, blue: 0.72)
+    static let amber = Color(red: 0.98, green: 0.66, blue: 0.14)
+    static let red = Color(red: 0.97, green: 0.30, blue: 0.34)
+    static let slate = Color(red: 0.44, green: 0.52, blue: 0.68)
 
     static func pair(_ tone: Tone) -> [Color] {
         [tone.color, tone.color.opacity(0.68)]
@@ -445,18 +445,61 @@ struct JellySectionTitle: View {
 
 struct GradientTitle: View {
     let text: String
+    @State private var sweep = false
+
+    private var titleFont: Font {
+        .system(size: 36, weight: .black, design: .rounded)
+    }
 
     var body: some View {
         Text(text)
-            .font(.system(size: 36, weight: .black, design: .rounded))
+            .font(titleFont)
             .foregroundStyle(
                 LinearGradient(
-                    colors: [Color.white, JellyPalette.lightGray, JellyPalette.gray],
-                    startPoint: .leading,
-                    endPoint: .trailing
+                    colors: [Color.white, JellyPalette.lightGray, JellyPalette.brightGray],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
             )
+            .overlay {
+                if !UIAccessibility.isReduceMotionEnabled {
+                    GeometryReader { geo in
+                        let w = max(geo.size.width, 1)
+                        let h = max(geo.size.height, 1)
+                        LinearGradient(
+                            colors: [
+                                Color.clear,
+                                Color.white.opacity(0.95),
+                                JellyAccent.blue.opacity(0.95),
+                                JellyAccent.plum.opacity(0.95),
+                                Color.white.opacity(0.9),
+                                Color.clear
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: max(w * 0.72, 46), height: h * 2)
+                        .rotationEffect(.degrees(16))
+                        .offset(x: sweep ? w * 1.25 : -w * 1.15, y: -h * 0.5)
+                        .animation(.linear(duration: 2.6).repeatForever(autoreverses: false), value: sweep)
+                    }
+                    .mask(
+                        GeometryReader { geo in
+                            Text(text)
+                                .font(titleFont)
+                                .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+                        }
+                    )
+                    .allowsHitTesting(false)
+                }
+            }
             .shadow(color: Color.black.opacity(0.6), radius: 14, x: 0, y: 6)
+            .onAppear {
+                guard !UIAccessibility.isReduceMotionEnabled else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    sweep = true
+                }
+            }
     }
 }
 

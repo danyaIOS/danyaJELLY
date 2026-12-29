@@ -31,6 +31,12 @@ struct PasscodeTheme: Identifiable, Codable, Equatable {
     var slicedKeys: Bool? = nil
 }
 
+struct PasscodeGuide: Identifiable {
+    let id = UUID()
+    let name: String
+    let files: Int
+}
+
 struct PasscodeCatalogItem: Identifiable, Equatable {
     let id: String
     let name: String
@@ -471,6 +477,7 @@ final class PasscodeStore: ObservableObject {
     /// section resets the preview while every theme stays in «Мои темы».
     @Published var selectedID: String?
     @Published var alert: StoreAlert?
+    @Published var guide: PasscodeGuide?
     @Published var applying = false
     @Published private(set) var selectedKeys: [String: UIImage] = [:]
 
@@ -587,7 +594,9 @@ final class PasscodeStore: ObservableObject {
             keyFiles: keyFiles,
             importedAt: created,
             isImported: true,
-            backgroundFile: files.contains("background.jpg") ? "background.jpg" : nil
+            backgroundFile: files.contains("background.png")
+                ? "background.png"
+                : (files.contains("background.jpg") ? "background.jpg" : nil)
         )
         if let data = try? JSONEncoder().encode(theme) {
             try? data.write(to: metaURL, options: .atomic)
@@ -770,7 +779,7 @@ final class PasscodeStore: ObservableObject {
             switch result {
             case .success(let count):
                 JellyHaptics.success()
-                alert = StoreAlert(titleKey: Localizer.shared.f("passcode_applied_fmt", count), messageKey: nil, detail: nil)
+                guide = PasscodeGuide(name: theme.name, files: count)
             case .failure(let error):
                 JellyHaptics.error()
                 alert = StoreAlert(titleKey: "passcode_apply_failed", messageKey: nil, detail: error.localizedDescription)

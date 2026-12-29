@@ -14,13 +14,11 @@ struct DevicePlaqueView: View {
     @EnvironmentObject private var loc: Localizer
     let device: DeviceIdentity
 
-    @State private var expanded = false
     @State private var glow = false
     @State private var shimmer = false
 
     private var finishHex: UInt32 { device.finishHex ?? 0x2E3641 }
     private var finishColor: Color { Color(jellyHex: finishHex) }
-    private var hasSpecs: Bool { device.screen != nil || device.year != nil }
     private var motionAllowed: Bool {
         !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
@@ -34,15 +32,10 @@ struct DevicePlaqueView: View {
     }
 
     var body: some View {
-        Button {
-            toggleSpecs()
-        } label: {
-            plaqueContent
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.985, hapticOnPress: false))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
-        .onAppear { startAnimations() }
+        plaqueContent
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityText)
+            .onAppear { startAnimations() }
     }
 
     // MARK: - Content
@@ -103,19 +96,6 @@ struct DevicePlaqueView: View {
                     enginePill
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-
-                if hasSpecs {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .heavy))
-                        .foregroundColor(.white.opacity(0.6))
-                        .rotationEffect(.degrees(expanded ? 180 : 0))
-                        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: expanded)
-                }
-            }
-
-            if expanded && hasSpecs {
-                specsRow
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
         }
         .padding(18)
@@ -139,49 +119,6 @@ struct DevicePlaqueView: View {
         .background(Color.white.opacity(0.08), in: Capsule())
         .overlay(Capsule().strokeBorder(finishColor.opacity(0.55), lineWidth: 1))
         .padding(.top, 1)
-    }
-
-    private var specsRow: some View {
-        HStack(spacing: 10) {
-            if let screen = device.screen {
-                specTile(
-                    icon: "rectangle.portrait",
-                    label: loc.t("device_screen_label"),
-                    value: String(format: "%.1f″", screen)
-                )
-            }
-            if let year = device.year {
-                specTile(
-                    icon: "calendar",
-                    label: loc.t("device_year_label"),
-                    value: String(year)
-                )
-            }
-        }
-    }
-
-    private func specTile(icon: String, label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 10, weight: .bold))
-                Text(label)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-            }
-            .foregroundColor(.white.opacity(0.55))
-            Text(value)
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                .foregroundColor(.white)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
     }
 
     // MARK: - Surface
@@ -265,21 +202,7 @@ struct DevicePlaqueView: View {
         if let finish = device.finishName, !finish.isEmpty {
             parts.append("\(loc.t("device_color_label")): \(finish)")
         }
-        if let screen = device.screen {
-            parts.append("\(loc.t("device_screen_label")): \(String(format: "%.1f", screen))")
-        }
-        if let year = device.year {
-            parts.append("\(loc.t("device_year_label")): \(year)")
-        }
         return parts.joined(separator: ", ")
-    }
-
-    private func toggleSpecs() {
-        guard hasSpecs else { return }
-        JellyHaptics.selection()
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
-            expanded.toggle()
-        }
     }
 
     private func startAnimations() {
@@ -293,13 +216,13 @@ struct DevicePlaqueView: View {
     }
 }
 
-// MARK: - Wave-animated phone pair
+// MARK: - Floating phone pair
 
 private struct DeviceArtwork: View {
     let device: DeviceIdentity
     let finishColor: Color
     let motionAllowed: Bool
-    @State private var drift = false
+    @State private var lift = false
 
     var body: some View {
         ZStack {
@@ -314,16 +237,24 @@ private struct DeviceArtwork: View {
                 .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 7)
         }
         .frame(width: 92, height: 112)
-        .offset(x: drift ? 2.5 : -2.5, y: drift ? -10.0 : 10.0)
-        .rotationEffect(.degrees(drift ? 4.5 : -4.5))
-        .scaleEffect(drift ? 1.03 : 0.98)
+        .offset(x: lift ? 2.5 : -2.5, y: lift ? -7 : 6)
+        .scaleEffect(lift ? 1.035 : 0.975)
+        .rotation3DEffect(
+            .degrees(lift ? 8 : -9),
+            axis: (x: 1, y: 0.55, z: 0.12),
+            anchor: .center,
+            perspective: 0.62
+        )
+        .rotationEffect(.degrees(lift ? 3.2 : -2.8))
         .animation(
-            motionAllowed ? .easeInOut(duration: 2.4).repeatForever(autoreverses: true) : nil,
-            value: drift
+            motionAllowed
+                ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true)
+                : nil,
+            value: lift
         )
         .onAppear {
             guard motionAllowed else { return }
-            drift = true
+            lift = true
         }
     }
 }

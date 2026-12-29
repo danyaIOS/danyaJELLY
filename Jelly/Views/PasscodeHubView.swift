@@ -29,6 +29,9 @@ struct PasscodeHubView: View {
     @State private var removingBackground = false
     @State private var savingTheme = false
     @State private var loadingPhoto = false
+    @State private var showDraftPrompt = false
+    @State private var draftPromptAction: DraftPromptAction = .exit
+    @State private var afterSaveAction: AfterSaveAction?
 
     private enum Screen {
         case hub
@@ -50,6 +53,16 @@ struct PasscodeHubView: View {
             case .export(let url): return "export-\(url.lastPathComponent)"
             }
         }
+    }
+
+    private enum DraftPromptAction {
+        case exit
+        case apply
+    }
+
+    private enum AfterSaveAction {
+        case close
+        case apply
     }
 
     private var tendiesType: UTType {
@@ -75,8 +88,30 @@ struct PasscodeHubView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .sheet(item: $activeSheet) { sheet in
+        .sheet(item: $activeSheet, onDismiss: { afterSaveAction = nil }) { sheet in
             sheetContent(sheet)
+        }
+        .confirmationDialog(
+            loc.t("passcode_draft_prompt_title"),
+            isPresented: $showDraftPrompt,
+            titleVisibility: .visible
+        ) {
+            Button(loc.t("passcode_draft_prompt_save")) {
+                afterSaveAction = draftPromptAction == .exit ? .close : .apply
+                activeSheet = .save
+            }
+            Button(loc.t("passcode_draft_prompt_discard"), role: .destructive) {
+                let action = draftPromptAction
+                clearDraft()
+                if action == .exit {
+                    onClose()
+                } else {
+                    passcode.applySelected(engine: engine)
+                }
+            }
+            Button(loc.t("common_cancel"), role: .cancel) {}
+        } message: {
+            Text(loc.t("passcode_draft_prompt_message"))
         }
         .alert(item: $passcode.alert) { alert in
             var messageText: String?
@@ -116,7 +151,21 @@ struct PasscodeHubView: View {
         case .save:
             PasscodeSaveSheet(initialName: draftName) { name in
                 let saved = await saveDraft(name: name)
-                if saved { activeSheet = nil }
+                if saved {
+                    let action = afterSaveAction
+                    afterSaveAction = nil
+                    activeSheet = nil
+                    if let action {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            switch action {
+                            case .close:
+                                onClose()
+                            case .apply:
+                                passcode.applySelected(engine: engine)
+                            }
+                        }
+                    }
+                }
                 return saved
             }
             .environmentObject(loc)
@@ -173,13 +222,22 @@ struct PasscodeHubView: View {
             .padding(.bottom, 28)
         }
         .onAppear { entered = true }
+        .sheet(item: $passcode.guide) { guide in
+            PasscodeGuideSheet(guide: guide)
+                .environmentObject(loc)
+        }
     }
 
     private var header: some View {
         HStack(spacing: 12) {
             Button {
                 JellyHaptics.soft()
-                onClose()
+                if draftImage != nil {
+                    draftPromptAction = .exit
+                    showDraftPrompt = true
+                } else {
+                    onClose()
+                }
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
@@ -278,15 +336,6 @@ struct PasscodeHubView: View {
                 }
             )
         }
-        entries.append(
-            ToolMenuEntry(
-                icon: "square.and.arrow.down.fill",
-                colors: JellyAccent.pair(.plum),
-                title: loc.t("passcode_editor_save")
-            ) {
-                requestSave()
-            }
-        )
         if draftImage != nil {
             entries.append(
                 ToolMenuEntry(
@@ -422,8 +471,9 @@ struct PasscodeHubView: View {
             }
             Button {
                 if draftImage != nil {
-                    JellyHaptics.warning()
-                    passcode.alert = StoreAlert(titleKey: "passcode_editor_apply_hint", messageKey: nil, detail: nil)
+                    JellyHaptics.soft()
+                    draftPromptAction = .apply
+                    showDraftPrompt = true
                 } else {
                     passcode.applySelected(engine: engine)
                 }
@@ -511,24 +561,16 @@ struct PasscodeHubView: View {
         }
     }
 
-    private func requestSave() {
-        guard draftImage != nil else {
-            JellyHaptics.warning()
-            passcode.alert = StoreAlert(titleKey: "passcode_editor_no_image", messageKey: nil, detail: nil)
-            return
-        }
-        guard !removingBackground, !savingTheme else { return }
-        JellyHaptics.soft()
-        activeSheet = .save
-    }
-
     private func saveDraft(name: String) async -> Bool {
         guard let draftImage, !savingTheme, !removingBackground else { return false }
         let sliced = draftSliced
         let keys = PasscodeThemeRenderer.keyImages(from: draftImage, sliced: sliced)
         guard !keys.isEmpty else { return false }
         let preview = PasscodeThemeRenderer.previewImage(keys: keys)
-        let background = draftImage.jpegData(compressionQuality: 0.82) ?? draftImage.pngData()
+        // PNG keeps transparency after background removal; downscaled since
+        // this copy is only used for the interactive preview background.
+        let backgroundPreview = PasscodeImageTools.prepare(draftImage, maxDimension: 900)
+        let background = backgroundPreview.pngData()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let themeName = trimmed.isEmpty ? loc.t("passcode_editor_name_default") : trimmed
         savingTheme = true
@@ -819,7 +861,8 @@ private struct PasscodeKeypadPreview: View {
                                 Color.clear
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 keyButton("0", side: side, cardSize: cardSize)
-                                deleteButton(side: side)
+                                Color.clear
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .frame(height: cellH)
                         }
@@ -838,13 +881,7 @@ private struct PasscodeKeypadPreview: View {
 
     @ViewBuilder
     private func previewBackground(w: CGFloat, h: CGFloat) -> some View {
-        if let backgroundImage {
-            Image(uiImage: backgroundImage)
-                .resizable()
-                .scaledToFill()
-                .frame(width: w, height: h)
-                .clipped()
-        } else {
+        ZStack {
             LinearGradient(
                 colors: [
                     Color(red: 0.12, green: 0.12, blue: 0.14),
@@ -853,6 +890,13 @@ private struct PasscodeKeypadPreview: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
+            if let backgroundImage {
+                Image(uiImage: backgroundImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: w, height: h)
+                    .clipped()
+            }
         }
     }
 
@@ -865,22 +909,6 @@ private struct PasscodeKeypadPreview: View {
         .buttonStyle(JellyPressableStyle(scale: 0.92, hapticOnPress: false))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(digit)
-    }
-
-    private func deleteButton(side: CGFloat) -> some View {
-        Button {
-            JellyHaptics.soft()
-        } label: {
-            ZStack {
-                glassCircle
-                Image(systemName: "delete.left")
-                    .font(.system(size: side * 0.30, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.85))
-            }
-            .frame(width: side, height: side)
-        }
-        .buttonStyle(JellyPressableStyle(scale: 0.92, hapticOnPress: false))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder

@@ -11,6 +11,7 @@ struct WallpapersView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
+    let onClose: () -> Void
     @State private var showImporter = false
     @State private var deleteConfirmID: String?
 
@@ -24,26 +25,30 @@ struct WallpapersView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 16) {
-                header
-                importButton
-                if store.packs.isEmpty {
-                    emptyState
-                } else {
-                    LazyVGrid(columns: gridColumns, spacing: 14) {
-                        ForEach(store.packs) { pack in
-                            wallpaperTile(pack)
+        ZStack {
+            JellyBackground(animated: false)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    header
+                    importButton
+                    if store.packs.isEmpty {
+                        emptyState
+                    } else {
+                        LazyVGrid(columns: gridColumns, spacing: 14) {
+                            ForEach(store.packs) { pack in
+                                wallpaperTile(pack)
+                            }
                         }
                     }
+                    noteFooter
                 }
-                noteFooter
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 14)
-            .padding(.bottom, 24)
+            .jellyReveal()
         }
-        .jellyReveal()
+        .preferredColorScheme(.dark)
         .sheet(isPresented: $showImporter) {
             DocumentPicker(
                 contentTypes: [tendiesType, .zip],
@@ -60,23 +65,38 @@ struct WallpapersView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(loc.t("wallpapers_title"))
-                    .font(.system(size: 34, weight: .black, design: .rounded))
+        HStack(alignment: .top, spacing: 12) {
+            Button {
+                JellyHaptics.soft()
+                onClose()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundColor(.white)
-                Spacer()
-                if !store.packs.isEmpty {
-                    StatusPill(
-                        text: loc.f("wallpapers_count", store.packs.count),
-                        color: JellyPalette.lightGray,
-                        icon: "square.stack.3d.up.fill"
-                    )
-                }
+                    .frame(width: 42, height: 42)
+                    .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
+                    .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
             }
-            Text(loc.t("wallpapers_subtitle"))
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.72))
+            .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
+            .accessibilityLabel(loc.t("common_back"))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(loc.t("wallpapers_title"))
+                        .font(.system(size: 34, weight: .black, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    if !store.packs.isEmpty {
+                        StatusPill(
+                            text: loc.f("wallpapers_count", store.packs.count),
+                            color: JellyPalette.lightGray,
+                            icon: "square.stack.3d.up.fill"
+                        )
+                    }
+                }
+                Text(loc.t("wallpapers_subtitle"))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.72))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

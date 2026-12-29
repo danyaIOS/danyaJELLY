@@ -5,56 +5,18 @@
 
 import SwiftUI
 
-enum JellyTab: String, CaseIterable, Identifiable {
-    case home
-    case wallpapers
-
-    var id: String { rawValue }
-
-    var titleKey: String {
-        switch self {
-        case .home: return "tab_home"
-        case .wallpapers: return "tab_wallpapers"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .home: return "house.fill"
-        case .wallpapers: return "photo.on.rectangle.angled"
-        }
-    }
-}
-
 struct ContentView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
-    @State private var tab: JellyTab = .home
     @State private var showSettings = false
     @State private var languageFlash = false
-    @Namespace private var tabPill
 
     var body: some View {
         ZStack {
             JellyBackground()
-            VStack(spacing: 0) {
-                ZStack {
-                    if tab == .home {
-                        HomeView(tab: $tab, settingsOpen: showSettings, onOpenSettings: openSettings)
-                            .transition(.opacity.combined(with: .scale(scale: 0.985)))
-                    } else {
-                        WallpapersView()
-                            .transition(.opacity.combined(with: .scale(scale: 0.985)))
-                    }
-                }
+            HomeView(settingsOpen: showSettings, onOpenSettings: openSettings)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.easeInOut(duration: 0.24), value: tab)
-                tabBar
-                    .padding(.horizontal, 20)
-                    .padding(.top, 6)
-                    .padding(.bottom, 4)
-            }
 
             if languageFlash {
                 Rectangle()
@@ -99,59 +61,6 @@ struct ContentView: View {
                 languageFlash = false
             }
         }
-    }
-
-    private var tabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(JellyTab.allCases) { item in
-                Button {
-                    if tab != item { JellyHaptics.selection() }
-                    withAnimation(.spring(response: 0.48, dampingFraction: 0.78, blendDuration: 0.2)) {
-                        tab = item
-                    }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 19, weight: .semibold))
-                            .scaleEffect(tab == item ? 1.08 : 1)
-                        Text(loc.t(item.titleKey))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .lineLimit(1)
-                    }
-                    .foregroundColor(tab == item ? .black : JellyPalette.brightGray)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(
-                        ZStack {
-                            if tab == item {
-                                Capsule()
-                                    .fill(JellyPalette.buttonGradient)
-                                    .overlay(
-                                        Capsule().fill(
-                                            LinearGradient(
-                                                colors: [
-                                                    Color.white.opacity(0.6),
-                                                    Color.clear,
-                                                    Color.white.opacity(0.15)
-                                                ],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                    )
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                                    .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 4)
-                                    .matchedGeometryEffect(id: "jellyTabPill", in: tabPill)
-                            }
-                        }
-                    )
-                }
-                .buttonStyle(JellyPressableStyle(scale: 0.94, hapticOnPress: false))
-            }
-        }
-        .padding(6)
-        .jellyGlass(cornerRadius: 32)
-        .animation(.spring(response: 0.46, dampingFraction: 0.78), value: tab)
     }
 
     private func makeAlert(_ alert: StoreAlert) -> Alert {

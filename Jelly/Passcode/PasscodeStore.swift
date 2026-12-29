@@ -481,10 +481,15 @@ final class PasscodeStore: ObservableObject {
         try? fm.createDirectory(at: vaultRoot, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: vaultRoot.appendingPathComponent("index.json")),
            let list = try? JSONDecoder().decode([PasscodeTheme].self, from: data) {
-            themes = list.sorted { $0.importedAt > $1.importedAt }
+            themes = list
         }
+        recoverMissingThemes()
+        themes.sort { $0.importedAt > $1.importedAt }
+        ensureThemeMetadata()
         selectedID = UserDefaults.standard.string(forKey: Self.selectedKey)
-        if selectedID == nil { selectedID = themes.first?.id }
+        if selectedID == nil || !themes.contains(where: { $0.id == selectedID }) {
+            selectedID = themes.first?.id
+        }
         refreshSelectedKeys()
     }
 
@@ -506,9 +511,81 @@ final class PasscodeStore: ObservableObject {
     }
 
     private func saveIndex() {
+        try? fm.createDirectory(at: vaultRoot, withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(themes) {
             try? data.write(to: indexURL, options: .atomic)
         }
+    }
+
+    /// Backfills meta.json for themes created before metadata was stored, so
+    /// every vault folder carries its own copy of the theme description.
+    private func ensureThemeMetadata() {
+        for theme in themes {
+            let dir = directory(for: theme)
+            let metaURL = dir.appendingPathComponent("meta.json")
+            guard !fm.fileExists(atPath: metaURL.path) else { continue }
+            if let data = try? JSONEncoder().encode(theme) {
+                try? data.write(to: metaURL, options: .atomic)
+            }
+        }
+    }
+
+    private func recoverMissingThemes() {
+        guard let entries = try? fm.contentsOfDirectory(
+            at: vaultRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        var known = Set(themes.map { $0.id })
+        var recovered = false
+        for dir in entries {
+            let isDir = (try? dir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            guard isDir else { continue }
+            let id = dir.lastPathComponent
+            guard !known.contains(id) else { continue }
+            if let theme = recoverTheme(in: dir, id: id) {
+                themes.append(theme)
+                known.insert(id)
+                recovered = true
+            }
+        }
+        if recovered { saveIndex() }
+    }
+
+    private func recoverTheme(in dir: URL, id: String) -> PasscodeTheme? {
+        let metaURL = dir.appendingPathComponent("meta.json")
+        if let data = try? Data(contentsOf: metaURL),
+           let theme = try? JSONDecoder().decode(PasscodeTheme.self, from: data),
+           theme.id == id {
+            return theme
+        }
+        let files = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        let archives = files.filter { $0.hasSuffix(".passthm") || $0.hasSuffix(".zip") }
+        guard let archiveName = archives.contains("theme.passthm") ? "theme.passthm" : archives.first else { return nil }
+        let archive = dir.appendingPathComponent(archiveName)
+        guard let keys = try? PasscodeInstaller.readKeyImages(from: archive), !keys.isEmpty else { return nil }
+        var keyFiles: [String: String] = [:]
+        for (digit, data) in keys {
+            let file = "key-\(digit).png"
+            try? data.write(to: dir.appendingPathComponent(file), options: .atomic)
+            keyFiles[digit] = file
+        }
+        let created = (try? dir.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
+        let theme = PasscodeTheme(
+            id: id,
+            name: "Passcode theme",
+            author: nil,
+            summary: nil,
+            archiveFile: archiveName,
+            previewFile: files.contains("preview.png") ? "preview.png" : nil,
+            keyFiles: keyFiles,
+            importedAt: created,
+            isImported: true
+        )
+        if let data = try? JSONEncoder().encode(theme) {
+            try? data.write(to: metaURL, options: .atomic)
+        }
+        return theme
     }
 
     func select(_ theme: PasscodeTheme) {
@@ -522,8 +599,9 @@ final class PasscodeStore: ObservableObject {
         guard let theme = selectedTheme, !theme.keyFiles.isEmpty else { return }
         var result: [String: UIImage] = [:]
         for (digit, file) in theme.keyFiles {
-            if let image = images.image(named: file, in: directory(for: theme)) {
-                result[digit] = image
+            if let image = images.image(named: file, in: directory(for: theme)),
+               let preview = PasscodeImageTools.previewKeyImage(image, digit: digit) {
+                result[digit] = preview
             }
         }
         selectedKeys = result
@@ -574,7 +652,7 @@ final class PasscodeStore: ObservableObject {
                     let originalName = url.deletingPathExtension().lastPathComponent
                     let name = (preferredName?.isEmpty == false ? preferredName : nil)
                         ?? (originalName.isEmpty ? "Passcode theme" : originalName)
-                    return PasscodeTheme(
+                    let theme = PasscodeTheme(
                         id: id,
                         name: name,
                         author: author,
@@ -585,6 +663,10 @@ final class PasscodeStore: ObservableObject {
                         importedAt: Date(),
                         isImported: isImported
                     )
+                    if let meta = try? JSONEncoder().encode(theme) {
+                        try? meta.write(to: dir.appendingPathComponent("meta.json"), options: .atomic)
+                    }
+                    return theme
                 } catch {
                     try? FileManager.default.removeItem(at: dir)
                     throw error

@@ -91,9 +91,20 @@ struct HomeView: View {
 
     private var failureMessage: String? {
         if engine.failureKey == "signing" {
-            let appID = engine.identity["applicationIdentifier"] ?? "?"
+            let signed = engine.identity["applicationIdentifier"] ?? ""
+            let certAppID: String
+            if let dot = signed.firstIndex(of: ".") {
+                certAppID = String(signed[signed.index(after: dot)...])
+            } else {
+                certAppID = signed
+            }
             let bundleID = Bundle.main.bundleIdentifier ?? "?"
-            return loc.f("engine_error_signing_fmt", appID, bundleID, bundleID)
+            return loc.f(
+                "engine_error_signing_fmt",
+                signed.isEmpty ? "?" : signed,
+                bundleID,
+                certAppID.isEmpty ? "?" : certAppID
+            )
         }
         return loc.engineFailure(key: engine.failureKey, detail: engine.lastErrorDetail)
     }

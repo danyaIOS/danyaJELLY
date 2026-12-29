@@ -185,9 +185,12 @@ final class PasscodeImageCache {
     private let cache = NSCache<NSString, UIImage>()
 
     func image(named name: String, in directory: URL) -> UIImage? {
-        if let cached = cache.object(forKey: name as NSString) { return cached }
+        // Themes share file names (preview.png, key-1.png …), so the cache key
+        // must include the theme's own folder.
+        let key = directory.appendingPathComponent(name).path as NSString
+        if let cached = cache.object(forKey: key) { return cached }
         guard let image = UIImage(contentsOfFile: directory.appendingPathComponent(name).path) else { return nil }
-        cache.setObject(image, forKey: name as NSString)
+        cache.setObject(image, forKey: key)
         return image
     }
 
@@ -215,12 +218,17 @@ enum PasscodeInstallError: LocalizedError {
 }
 
 enum PasscodeInstaller {
-    private static let frameworkDir = "/System/Library/PrivateFrameworks/TelephonyUI.framework"
+    private static let cachesRoot = "/private/var/mobile/Library/Caches"
     private static let fm = FileManager.default
 
     private struct BackupEntry: Codable {
         let name: String
         let hadOriginal: Bool
+    }
+
+    private struct BackupManifest: Codable {
+        let directory: String
+        var entries: [BackupEntry]
     }
 
     private static var backupDir: URL {
@@ -269,8 +277,6 @@ enum PasscodeInstaller {
         }
         let files = pngFiles(in: temp)
         guard !files.isEmpty else { throw PasscodeInstallError.noKeyImages }
-        guard engine.itemExists(frameworkDir) else { throw PasscodeInstallError.frameworkMissing }
-        _ = try? engine.ensureAccess(to: frameworkDir, writable: true)
 
         // Theme key images grouped by digit (regular and bold variants).
         var archiveRegular: [String: Data] = [:]
@@ -286,27 +292,36 @@ enum PasscodeInstaller {
         }
         guard !archiveRegular.isEmpty || !archiveBold.isEmpty else { throw PasscodeInstallError.noKeyImages }
 
+        let targetDir = try targetDirectory(engine: engine, archiveSuffix: archiveVersionSuffix(in: temp))
+        _ = try? engine.ensureAccess(to: targetDir, writable: true)
+        try? engine.createDirectory(targetDir)
+
         try fm.createDirectory(at: backupDir, withIntermediateDirectories: true)
-        var entries = loadManifest()
-        var touched = Set(entries.map { $0.name })
+        var manifest: BackupManifest
+        if let existing = loadManifest(), existing.directory == targetDir {
+            manifest = existing
+        } else {
+            manifest = BackupManifest(directory: targetDir, entries: [])
+        }
+        var touched = Set(manifest.entries.map { $0.name })
         var writtenNames = Set<String>()
         var written = 0
 
         func writeKey(named name: String, data: Data) throws {
             guard !writtenNames.contains(name) else { return }
+            let destination = targetDir + "/" + name
             if !touched.contains(name) {
-                let destination = frameworkDir + "/" + name
                 if let original = try? engine.readFile(destination) {
                     try? original.write(to: backupDir.appendingPathComponent(name), options: .atomic)
-                    entries.append(BackupEntry(name: name, hadOriginal: true))
+                    manifest.entries.append(BackupEntry(name: name, hadOriginal: true))
                 } else {
-                    entries.append(BackupEntry(name: name, hadOriginal: false))
+                    manifest.entries.append(BackupEntry(name: name, hadOriginal: false))
                 }
                 touched.insert(name)
-                saveManifest(entries)
+                saveManifest(manifest)
             }
             do {
-                try engine.writeFile(frameworkDir + "/" + name, data: data)
+                try engine.writeFile(destination, data: data)
                 writtenNames.insert(name)
                 written += 1
             } catch {
@@ -314,8 +329,8 @@ enum PasscodeInstaller {
             }
         }
 
-        // Cover every language variant TelephonyUI already has (en, ru, …).
-        let existing = (try? engine.listDirectory(frameworkDir)) ?? []
+        // Cover every language variant the cached TelephonyUI store already has.
+        let existing = (try? engine.listDirectory(targetDir)) ?? []
         for name in existing {
             let lower = name.lowercased()
             guard lower.hasSuffix(".png"), lower.contains("-white") else { continue }
@@ -331,17 +346,18 @@ enum PasscodeInstaller {
             guard let data = try? Data(contentsOf: file) else { continue }
             try writeKey(named: name, data: data)
         }
+        saveManifest(manifest)
         return written
     }
 
     @discardableResult
     static func restore(engine: Hotd0gCore) throws -> Int {
-        let entries = loadManifest()
-        guard !entries.isEmpty else { return 0 }
-        _ = try? engine.ensureAccess(to: frameworkDir, writable: true)
+        guard let manifest = loadManifest(), !manifest.entries.isEmpty else { return 0 }
+        let targetDir = manifest.directory
+        _ = try? engine.ensureAccess(to: targetDir, writable: true)
         var restored = 0
-        for entry in entries {
-            let destination = frameworkDir + "/" + entry.name
+        for entry in manifest.entries {
+            let destination = targetDir + "/" + entry.name
             if entry.hadOriginal, let data = try? Data(contentsOf: backupDir.appendingPathComponent(entry.name)) {
                 do {
                     try engine.writeFile(destination, data: data)
@@ -361,14 +377,52 @@ enum PasscodeInstaller {
         fm.fileExists(atPath: manifestURL.path)
     }
 
-    private static func loadManifest() -> [BackupEntry] {
-        guard let data = try? Data(contentsOf: manifestURL),
-              let list = try? JSONDecoder().decode([BackupEntry].self, from: data) else { return [] }
-        return list
+    private static func targetDirectory(engine: Hotd0gCore, archiveSuffix: String?) throws -> String {
+        let entries = (try? engine.listDirectory(cachesRoot)) ?? []
+        let existing = entries.filter { $0.hasPrefix("TelephonyUI-") }.sorted { lhs, rhs in
+            let left = Int(lhs.dropFirst("TelephonyUI-".count)) ?? 0
+            let right = Int(rhs.dropFirst("TelephonyUI-".count)) ?? 0
+            return left < right
+        }
+        if let archiveSuffix, existing.contains("TelephonyUI-\(archiveSuffix)") {
+            return cachesRoot + "/TelephonyUI-\(archiveSuffix)"
+        }
+        if let last = existing.last {
+            return cachesRoot + "/" + last
+        }
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        let suffix: String
+        if let archiveSuffix {
+            suffix = archiveSuffix
+        } else if major >= 18 {
+            suffix = "10"
+        } else if major >= 16 {
+            suffix = "9"
+        } else {
+            suffix = "8"
+        }
+        return cachesRoot + "/TelephonyUI-\(suffix)"
     }
 
-    private static func saveManifest(_ entries: [BackupEntry]) {
-        if let data = try? JSONEncoder().encode(entries) {
+    private static func archiveVersionSuffix(in root: URL) -> String? {
+        guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return nil }
+        for case let item as URL in walker {
+            let name = item.lastPathComponent
+            if name.hasPrefix("TelephonyUI-") {
+                return String(name.dropFirst("TelephonyUI-".count))
+            }
+        }
+        return nil
+    }
+
+    private static func loadManifest() -> BackupManifest? {
+        guard let data = try? Data(contentsOf: manifestURL),
+              let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data) else { return nil }
+        return manifest
+    }
+
+    private static func saveManifest(_ manifest: BackupManifest) {
+        if let data = try? JSONEncoder().encode(manifest) {
             try? data.write(to: manifestURL, options: .atomic)
         }
     }
@@ -583,6 +637,15 @@ final class PasscodeStore: ObservableObject {
         } catch {
             try? fm.removeItem(at: tempURL)
             return .failure(error)
+        }
+    }
+
+    func addTheme(_ theme: PasscodeTheme, makeSelected: Bool = true) {
+        themes.insert(theme, at: 0)
+        saveIndex()
+        if makeSelected {
+            selectedID = theme.id
+            refreshSelectedKeys()
         }
     }
 

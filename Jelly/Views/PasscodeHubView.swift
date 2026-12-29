@@ -18,6 +18,7 @@ struct PasscodeHubView: View {
     @StateObject private var passcode = PasscodeStore()
     @State private var screen: Screen = .hub
     @State private var showImporter = false
+    @State private var showEditor = false
     @State private var importing = false
     @State private var entered = false
     @State private var enteredDigits: String = ""
@@ -62,6 +63,10 @@ struct PasscodeHubView: View {
             )
             .ignoresSafeArea()
         }
+        .fullScreenCover(isPresented: $showEditor) {
+            PasscodeEditorView(passcode: passcode, onClose: { showEditor = false })
+                .environmentObject(loc)
+        }
         .alert(item: $passcode.alert) { alert in
             var messageText: String?
             if let detail = alert.detail, !detail.isEmpty {
@@ -97,6 +102,18 @@ struct PasscodeHubView: View {
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : 14)
                     .animation(.easeOut(duration: 0.36).delay(0.04), value: entered)
+                ToolRowCard(
+                    icon: "paintbrush.pointed.fill",
+                    colors: JellyAccent.pair(.plum),
+                    title: loc.t("passcode_editor_tile"),
+                    subtitle: loc.t("passcode_editor_tile_sub")
+                ) {
+                    JellyHaptics.soft()
+                    showEditor = true
+                }
+                .opacity(entered ? 1 : 0)
+                .offset(y: entered ? 0 : 14)
+                .animation(.easeOut(duration: 0.36).delay(0.06), value: entered)
                 HStack(spacing: 12) {
                     tile(
                         icon: "square.stack.3d.up.fill",
@@ -441,7 +458,8 @@ struct PasscodeHubView: View {
                     if let preview = passcode.previewImage(for: theme) {
                         Image(uiImage: preview)
                             .resizable()
-                            .scaledToFill()
+                            .scaledToFit()
+                            .padding(6)
                     } else {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 22, weight: .semibold))

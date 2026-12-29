@@ -115,49 +115,44 @@ private struct PasscodeCatalogCell: View {
     var body: some View {
         Button(action: onTap) {
             VStack(spacing: 6) {
-                Color.clear
-                    .aspectRatio(9.0 / 19.5, contentMode: .fit)
-                    .overlay {
-                        GeometryReader { geo in
-                            ZStack {
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.12, green: 0.12, blue: 0.14),
-                                        Color(red: 0.05, green: 0.05, blue: 0.06)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                                if let image {
-                                    Image(uiImage: image)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .transition(.opacity)
-                                } else {
-                                    ProgressView()
-                                        .tint(.white.opacity(0.45))
-                                        .scaleEffect(0.65)
-                                }
-                            }
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
-                            .animation(.easeInOut(duration: 0.22), value: image != nil)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.12, green: 0.12, blue: 0.14),
+                            Color(red: 0.05, green: 0.05, blue: 0.06)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
-                    .overlay(alignment: .topTrailing) {
-                        if inLibrary {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(.white)
-                                .shadow(color: .black.opacity(0.6), radius: 3, x: 0, y: 1)
-                                .padding(5)
-                        }
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .padding(6)
+                            .transition(.opacity)
+                    } else {
+                        ProgressView()
+                            .tint(.white.opacity(0.45))
+                            .scaleEffect(0.65)
                     }
+                }
+                .frame(height: 200)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                )
+                .overlay(alignment: .topTrailing) {
+                    if inLibrary {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.6), radius: 3, x: 0, y: 1)
+                            .padding(5)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.22), value: image != nil)
                 Text(item.name)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.white.opacity(0.9))
@@ -190,6 +185,7 @@ private struct PasscodeThemeDetailSheet: View {
     @State private var sizeLoading = true
     @State private var isDownloading = false
     @State private var errorText: String?
+    @State private var showFullPreview = false
 
     private var existingTheme: PasscodeTheme? {
         passcode.themes.first { $0.name == item.name && !$0.isImported }
@@ -269,6 +265,12 @@ private struct PasscodeThemeDetailSheet: View {
         .safeAreaInset(edge: .bottom) { actionArea }
         .preferredColorScheme(.dark)
         .task { prepare() }
+        .fullScreenCover(isPresented: $showFullPreview) {
+            if let preview {
+                PasscodePreviewViewer(image: preview, title: item.name)
+                    .environmentObject(loc)
+            }
+        }
     }
 
     private var sizeText: String {
@@ -310,6 +312,23 @@ private struct PasscodeThemeDetailSheet: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
         )
+        .overlay(alignment: .bottomTrailing) {
+            if preview != nil {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.white.opacity(0.85))
+                    .frame(width: 28, height: 28)
+                    .background(Color.black.opacity(0.45), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                    .padding(8)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {
+            guard preview != nil else { return }
+            JellyHaptics.soft()
+            showFullPreview = true
+        }
         .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 10)
         .animation(.easeInOut(duration: 0.22), value: preview != nil)
     }
@@ -401,5 +420,112 @@ private struct PasscodeThemeDetailSheet: View {
                 errorText = loc.t("catalog_download_failed")
             }
         }
+    }
+}
+
+
+
+// MARK: - Full screen preview
+
+private struct PasscodePreviewViewer: View {
+    @EnvironmentObject private var loc: Localizer
+    let image: UIImage
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var scale: CGFloat = 1
+    @State private var baseScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var baseOffset: CGSize = .zero
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            GeometryReader { geo in
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { value in
+                                scale = min(max(baseScale * value, 1), 5)
+                            }
+                            .onEnded { _ in
+                                baseScale = scale
+                                if scale <= 1.01 { reset() }
+                            }
+                    )
+                    .simultaneousGesture(
+                        DragGesture()
+                            .onChanged { value in
+                                guard scale > 1 else { return }
+                                offset = CGSize(
+                                    width: baseOffset.width + value.translation.width,
+                                    height: baseOffset.height + value.translation.height
+                                )
+                            }
+                            .onEnded { _ in
+                                baseOffset = offset
+                            }
+                    )
+                    .onTapGesture(count: 2) {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            if scale > 1 {
+                                reset()
+                            } else {
+                                scale = 2.4
+                                baseScale = 2.4
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Button {
+                        JellyHaptics.soft()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 40, height: 40)
+                            .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    }
+                    .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
+                    .accessibilityLabel(loc.t("common_close"))
+                    Text(title)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                Spacer()
+                if scale <= 1.01 {
+                    Text(loc.t("passcode_catalog_zoom_hint"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.55))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.07), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                        .padding(.bottom, 20)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func reset() {
+        scale = 1
+        baseScale = 1
+        offset = .zero
+        baseOffset = .zero
     }
 }

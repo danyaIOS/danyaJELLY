@@ -26,6 +26,9 @@ final class CatalogGIF {
     let frameCount: Int
     let delays: [Double]
     let totalDuration: Double
+    /// First frame at display size — shown underneath the Metal player so
+    /// previews stay visible even if the GPU view cannot draw.
+    let stillImage: UIImage?
 
     init?(data: Data) {
         guard !data.isEmpty else { return nil }
@@ -77,6 +80,16 @@ final class CatalogGIF {
         self.frameCount = count
         self.delays = rawDelays
         self.totalDuration = rawDelays.reduce(0, +)
+        let stillOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600
+        ]
+        if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, stillOptions as CFDictionary) {
+            self.stillImage = UIImage(cgImage: cg)
+        } else {
+            self.stillImage = nil
+        }
     }
 }
 
@@ -128,7 +141,7 @@ final class CatalogGIFLoader {
 
     private init() {
         cache.countLimit = 64
-        cache.totalCostLimit = 40 * 1024 * 1024
+        cache.totalCostLimit = 64 * 1024 * 1024
     }
 
     func cachedGIF(for url: URL) -> CatalogGIF? {
@@ -154,7 +167,8 @@ final class CatalogGIFLoader {
             }
             await CatalogLoadGate.shared.release()
             if let gif, let self {
-                self.cache.setObject(CatalogGIFBox(gif), forKey: key as NSString, cost: gif.data.count)
+                let stillCost = gif.stillImage.map { Int($0.size.width * $0.size.height * 4) } ?? 0
+                self.cache.setObject(CatalogGIFBox(gif), forKey: key as NSString, cost: gif.data.count + stillCost)
             }
             return gif
         }
@@ -315,7 +329,7 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
     override init(frame: CGRect, device: MTLDevice?) {
         super.init(frame: frame, device: device)
         framebufferOnly = true
-        presentsWithTransaction = true
+        presentsWithTransaction = false
         isOpaque = false
         backgroundColor = .clear
         clearColor = MTLClearColorMake(0, 0, 0, 0)
@@ -579,5 +593,25 @@ struct CatalogGIFView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: CatalogPlayerView, coordinator: ()) {
         uiView.shutdown()
+    }
+}
+
+/// Catalog preview: the still first frame stays underneath while the Metal
+/// player animates the GIF above it, so a picture is always visible.
+struct CatalogPreview: View {
+    let gif: CatalogGIF?
+    var fill: Bool = true
+
+    var body: some View {
+        ZStack {
+            if let image = gif?.stillImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: fill ? .fill : .fit)
+            }
+            if CatalogMetal.shared != nil {
+                CatalogGIFView(gif: gif, fill: fill)
+            }
+        }
     }
 }

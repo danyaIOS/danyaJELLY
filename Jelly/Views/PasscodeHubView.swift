@@ -40,12 +40,14 @@ struct PasscodeHubView: View {
         case importer
         case photoPicker
         case save
+        case export(URL)
 
-        var id: Int {
+        var id: String {
             switch self {
-            case .importer: return 0
-            case .photoPicker: return 1
-            case .save: return 2
+            case .importer: return "importer"
+            case .photoPicker: return "photoPicker"
+            case .save: return "save"
+            case .export(let url): return "export-\(url.lastPathComponent)"
             }
         }
     }
@@ -119,6 +121,13 @@ struct PasscodeHubView: View {
             }
             .environmentObject(loc)
             .jellySheetDetents()
+        case .export(let url):
+            DocumentExporter(url: url) {
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                activeSheet = nil
+            }
+            .ignoresSafeArea()
+            .interactiveDismissDisabled(true)
         }
     }
 
@@ -255,7 +264,21 @@ struct PasscodeHubView: View {
                 value: loc.t(draftSliced ? "passcode_editor_mode_circles" : "passcode_editor_mode_full")
             ) {
                 toggleDraftMode()
-            },
+            }
+        ]
+        if let theme = passcode.selectedTheme {
+            entries.append(
+                ToolMenuEntry(
+                    icon: "square.and.arrow.up",
+                    colors: JellyAccent.pair(.teal),
+                    title: loc.t("passcode_export"),
+                    subtitle: loc.t("passcode_export_sub")
+                ) {
+                    exportTheme(theme)
+                }
+            )
+        }
+        entries.append(
             ToolMenuEntry(
                 icon: "square.and.arrow.down.fill",
                 colors: JellyAccent.pair(.plum),
@@ -263,9 +286,9 @@ struct PasscodeHubView: View {
             ) {
                 requestSave()
             }
-        ]
+        )
         if draftImage != nil {
-            entries.insert(
+            entries.append(
                 ToolMenuEntry(
                     icon: "trash.fill",
                     colors: JellyAccent.pair(.slate),
@@ -275,8 +298,7 @@ struct PasscodeHubView: View {
                 ) {
                     JellyHaptics.soft()
                     clearDraft()
-                },
-                at: 6
+                }
             )
         }
         return ToolMenuCard(entries: entries)
@@ -366,6 +388,8 @@ struct PasscodeHubView: View {
                     }
                 }
             }
+            .frame(maxWidth: 270)
+            .frame(maxWidth: .infinity)
     }
 
     // MARK: - Actions
@@ -397,7 +421,12 @@ struct PasscodeHubView: View {
                 .padding(.horizontal, 4)
             }
             Button {
-                passcode.applySelected(engine: engine)
+                if draftImage != nil {
+                    JellyHaptics.warning()
+                    passcode.alert = StoreAlert(titleKey: "passcode_editor_apply_hint", messageKey: nil, detail: nil)
+                } else {
+                    passcode.applySelected(engine: engine)
+                }
             } label: {
                 HStack(spacing: 8) {
                     if passcode.applying {
@@ -410,7 +439,8 @@ struct PasscodeHubView: View {
                 }
             }
             .buttonStyle(JellyPrimaryButtonStyle())
-            .disabled(passcode.applying || passcode.selectedTheme == nil || draftImage != nil)
+            .disabled(passcode.applying)
+            .opacity(draftImage != nil || passcode.selectedTheme == nil ? 0.6 : 1)
 
             Button {
                 passcode.restoreOriginal(engine: engine)
@@ -619,6 +649,23 @@ struct PasscodeHubView: View {
                         .padding(6)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if !isDeleting {
+                    Button {
+                        exportTheme(theme)
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.9))
+                            .frame(width: 27, height: 27)
+                            .background(Color.black.opacity(0.5), in: Circle())
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    }
+                    .buttonStyle(JellyPressableStyle(scale: 0.88, hapticOnPress: false))
+                    .padding(6)
+                    .accessibilityLabel(loc.t("passcode_export"))
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .onTapGesture {
                 guard !isDeleting else { return }
@@ -702,6 +749,33 @@ struct PasscodeHubView: View {
             }
         }
     }
+
+    private func exportTheme(_ theme: PasscodeTheme) {
+        JellyHaptics.soft()
+        let source = passcode.archiveURL(for: theme)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: source.path) else {
+            passcode.alert = StoreAlert(titleKey: "passcode_export_failed", messageKey: nil, detail: nil)
+            return
+        }
+        let dir = fm.temporaryDirectory.appendingPathComponent("jelly-export-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let destination = dir.appendingPathComponent(sanitizedThemeName(theme.name) + ".passthm")
+            try fm.copyItem(at: source, to: destination)
+            activeSheet = .export(destination)
+        } catch {
+            JellyHaptics.error()
+            passcode.alert = StoreAlert(titleKey: "passcode_export_failed", messageKey: nil, detail: error.localizedDescription)
+        }
+    }
+
+    private func sanitizedThemeName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let invalid = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r")
+        let cleaned = trimmed.components(separatedBy: invalid).joined(separator: "_")
+        return cleaned.isEmpty ? "theme" : String(cleaned.prefix(60))
+    }
 }
 
 // MARK: - Interactive keypad preview
@@ -729,13 +803,14 @@ private struct PasscodeKeypadPreview: View {
                     let cellW = w / 3
                     let cellH = h / 4
                     let side = min(cellW, cellH) * 0.80
+                    let cardSize = CGSize(width: w, height: h)
                     ZStack {
                         previewBackground(w: w, h: h)
                         VStack(spacing: 0) {
                             ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
                                 HStack(spacing: 0) {
                                     ForEach(row, id: \.self) { digit in
-                                        keyButton("\(digit)", side: side)
+                                        keyButton("\(digit)", side: side, cardSize: cardSize)
                                     }
                                 }
                                 .frame(height: cellH)
@@ -743,7 +818,7 @@ private struct PasscodeKeypadPreview: View {
                             HStack(spacing: 0) {
                                 Color.clear
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                keyButton("0", side: side)
+                                keyButton("0", side: side, cardSize: cardSize)
                                 deleteButton(side: side)
                             }
                             .frame(height: cellH)
@@ -769,7 +844,6 @@ private struct PasscodeKeypadPreview: View {
                 .scaledToFill()
                 .frame(width: w, height: h)
                 .clipped()
-            Color.black.opacity(0.06)
         } else {
             LinearGradient(
                 colors: [
@@ -782,11 +856,11 @@ private struct PasscodeKeypadPreview: View {
         }
     }
 
-    private func keyButton(_ digit: String, side: CGFloat) -> some View {
+    private func keyButton(_ digit: String, side: CGFloat, cardSize: CGSize) -> some View {
         Button {
             JellyHaptics.tap()
         } label: {
-            keyVisual(digit, side: side)
+            keyVisual(digit, side: side, cardSize: cardSize)
         }
         .buttonStyle(JellyPressableStyle(scale: 0.92, hapticOnPress: false))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -810,11 +884,16 @@ private struct PasscodeKeypadPreview: View {
     }
 
     @ViewBuilder
-    private func keyVisual(_ digit: String, side: CGFloat) -> some View {
+    private func keyVisual(_ digit: String, side: CGFloat, cardSize: CGSize) -> some View {
         ZStack {
             switch style {
             case .translucent:
                 glassCircle
+                if backgroundImage != nil {
+                    photoSlice(digit, side: side, cardSize: cardSize)
+                    Circle()
+                        .fill(Color.white.opacity(0.10))
+                }
             case .wholePhoto(let photo):
                 glassCircle
                 Image(uiImage: photo)
@@ -841,6 +920,38 @@ private struct PasscodeKeypadPreview: View {
             Circle()
                 .strokeBorder(Color.white.opacity(0.20), lineWidth: 1)
         )
+    }
+
+    /// The picture slice that sits on the button at this digit's keypad
+    /// position — the same crop of the lockscreen picture behind it, so the
+    /// image shows on top of the button seamlessly.
+    @ViewBuilder
+    private func photoSlice(_ digit: String, side: CGFloat, cardSize: CGSize) -> some View {
+        if let backgroundImage {
+            let position = gridPosition(for: digit)
+            let cellW = cardSize.width / 3
+            let cellH = cardSize.height / 4
+            let centerX = (CGFloat(position.col) + 0.5) * cellW
+            let centerY = (CGFloat(position.row) + 0.5) * cellH
+            ZStack {
+                Image(uiImage: backgroundImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: cardSize.width, height: cardSize.height)
+                    .offset(
+                        x: cardSize.width / 2 - centerX,
+                        y: cardSize.height / 2 - centerY
+                    )
+            }
+            .frame(width: side, height: side)
+            .clipShape(Circle())
+        }
+    }
+
+    private func gridPosition(for digit: String) -> (row: Int, col: Int) {
+        if digit == "0" { return (3, 1) }
+        let value = (Int(digit) ?? 1) - 1
+        return (value / 3, value % 3)
     }
 
     private var glassCircle: some View {

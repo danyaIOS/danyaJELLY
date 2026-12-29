@@ -55,3 +55,43 @@ struct DocumentPicker: UIViewControllerRepresentable {
         }
     }
 }
+
+
+
+/// Save-to-Files picker: writes a copy of a Jelly file (for example a
+/// .passthm passcode theme) wherever the user chooses in the Files app.
+struct DocumentExporter: UIViewControllerRepresentable {
+    let url: URL
+    var onDone: () -> Void = {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onDone: onDone) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onDone: () -> Void
+        private var finished = false
+
+        init(onDone: @escaping () -> Void) {
+            self.onDone = onDone
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard !finished else { return }
+            finished = true
+            onDone()
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            guard !finished else { return }
+            finished = true
+            onDone()
+        }
+    }
+}

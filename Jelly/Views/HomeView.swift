@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var showEngine = false
     @State private var showWallpapers = false
     @State private var showPasscode = false
+    @State private var showWallet = false
     @State private var comingSoon: ComingSoonItem?
 
     var body: some View {
@@ -79,6 +80,11 @@ struct HomeView: View {
         }
         .fullScreenCover(isPresented: $showPasscode) {
             PasscodeHubView(onClose: { showPasscode = false })
+                .environmentObject(loc)
+                .environmentObject(engine)
+        }
+        .fullScreenCover(isPresented: $showWallet) {
+            WalletHubView(onClose: { showWallet = false })
                 .environmentObject(loc)
                 .environmentObject(engine)
         }
@@ -185,7 +191,7 @@ struct HomeView: View {
                 title: loc.t("home_wallet_title"),
                 subtitle: loc.t("home_wallet_sub")
             ) {
-                presentComingSoon(titleKey: "home_wallet_title", icon: "creditcard.fill", colors: JellyAccent.pair(.amber))
+                showWallet = true
             }
         }
     }

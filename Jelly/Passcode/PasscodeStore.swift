@@ -849,7 +849,19 @@ final class PasscodeStore: ObservableObject {
             switch result {
             case .success(let count):
                 JellyHaptics.success()
-                alert = StoreAlert(titleKey: Localizer.shared.f("passcode_restored_fmt", count), messageKey: nil, detail: nil)
+                if count > 0 {
+                    alert = StoreAlert(
+                        titleKey: "passcode_restored_title",
+                        messageKey: "passcode_restored_message",
+                        detail: nil
+                    )
+                } else {
+                    alert = StoreAlert(
+                        titleKey: "passcode_restored_title",
+                        messageKey: "passcode_restored_nothing",
+                        detail: nil
+                    )
+                }
             case .failure(let error):
                 JellyHaptics.error()
                 alert = StoreAlert(titleKey: "passcode_restore_failed", messageKey: nil, detail: error.localizedDescription)

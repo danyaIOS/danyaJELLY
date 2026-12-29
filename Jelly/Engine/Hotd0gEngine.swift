@@ -78,6 +78,29 @@ final class Hotd0gCore: @unchecked Sendable {
         }
     }
 
+    init() {
+        _ = prepareCarrierMarker()
+    }
+
+    /// Writes the marker file in the app's Documents folder. File sharing is on,
+    /// so the folder shows up in Files under "On My iPhone → Jelly", and a
+    /// bookmark of this file carries the FileProvider identifier the engine uses
+    /// as its carrier — no picker is needed when this works.
+    @discardableResult
+    func prepareCarrierMarker() -> String {
+        let fm = FileManager.default
+        let docs = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
+        try? fm.createDirectory(atPath: docs, withIntermediateDirectories: true)
+        let marker = (docs as NSString).appendingPathComponent("Jelly.carrier")
+        if !fm.fileExists(atPath: marker) {
+            fm.createFile(
+                atPath: marker,
+                contents: Data("Jelly carrier file. Do not delete — Jelly uses it for file access.".utf8)
+            )
+        }
+        return marker
+    }
+
     var log: [String] {
         lock.lock()
         defer { lock.unlock() }
@@ -153,11 +176,7 @@ final class Hotd0gCore: @unchecked Sendable {
     private func discoverCarrierLocked() -> Bool {
         let fm = FileManager.default
         let docs = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
-        try? fm.createDirectory(atPath: docs, withIntermediateDirectories: true)
-        let marker = (docs as NSString).appendingPathComponent("Jelly.carrier")
-        if !fm.fileExists(atPath: marker) {
-            fm.createFile(atPath: marker, contents: Data("jelly".utf8))
-        }
+        let marker = prepareCarrierMarker()
 
         var candidates = [marker, docs]
         candidates.append("/private/var/mobile/Library/Mobile Documents")
@@ -168,16 +187,35 @@ final class Hotd0gCore: @unchecked Sendable {
 
         for path in candidates {
             guard fm.fileExists(atPath: path) else { continue }
-            guard let data = try? URL(fileURLWithPath: path).bookmarkData(
+            let url = URL(fileURLWithPath: path)
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            var bookmark = try? url.bookmarkData(
                 options: [],
                 includingResourceValuesForKeys: nil,
                 relativeTo: nil
-            ) else { continue }
+            )
+            if bookmark == nil {
+                bookmark = try? url.bookmarkData(
+                    options: [.minimalBookmark],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+            }
+            guard let data = bookmark else { continue }
             hd_set_carrier(data)
             let status = dictionary(hd_carrier_status())
             if flag(status, "hasFpid") {
                 UserDefaults.standard.set(data, forKey: carrierDefaultsKey)
-                setCarrierLabelLocked(((path as NSString).lastPathComponent))
+                let label: String
+                if path == marker {
+                    label = "Jelly.carrier"
+                } else if path == docs {
+                    label = "Jelly"
+                } else {
+                    label = (path as NSString).lastPathComponent
+                }
+                setCarrierLabelLocked(label)
                 note("carrier auto: \(path)")
                 return true
             }
@@ -615,10 +653,6 @@ final class Hotd0gEngine: ObservableObject {
             phase = .failed("simulator")
             return
         }
-        guard carrierChosen else {
-            phase = .failed("need_carrier")
-            return
-        }
         phase = .working
         let core = self.core
         Task {
@@ -651,6 +685,7 @@ final class Hotd0gEngine: ObservableObject {
         libraryOK = outcome.libraryOK
         containersOK = outcome.containersOK
         carrierOK = outcome.carrierOK
+        carrierChosen = outcome.carrierOK
         carrierLabel = outcome.carrierLabel
         log = outcome.log
         if outcome.ok {

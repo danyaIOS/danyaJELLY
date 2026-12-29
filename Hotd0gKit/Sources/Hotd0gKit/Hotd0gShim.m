@@ -904,7 +904,7 @@ static BOOL FPCarrier(NSData **outBookmark, NSString **outBlob, NSString **outDo
     if (parts.count < 4) {
         if (outError) {
             *outError = gCarrier.length
-                ? @"the selected folder has no FileProvider identifier; pick a folder under On My iPhone"
+                ? @"the selected file has no FileProvider identifier; pick a file under On My iPhone"
                 : @"the iCloud carrier has no FileProvider identifier";
         }
         return NO;

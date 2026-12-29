@@ -2,8 +2,11 @@
 //  FolderPicker.swift
 //  Jelly
 //
-//  Native folder picker (asCopy: false) so the bookmark of the chosen folder
-//  keeps its FileProvider identifier needed for the hotd0g carrier.
+//  Native Files picker for the hotd0g carrier. It picks a file, not a folder:
+//  on recent iOS versions the folder picker's "Open" button does nothing, while
+//  regular file selection works. The bookmark of any file under "On My iPhone"
+//  (for example Jelly.carrier in the Jelly folder) carries the FileProvider
+//  identifier the engine needs.
 //
 
 import SwiftUI
@@ -17,7 +20,7 @@ struct FolderPicker: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .content], asCopy: false)
         picker.allowsMultipleSelection = false
         picker.delegate = context.coordinator
         return picker

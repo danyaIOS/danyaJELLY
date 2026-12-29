@@ -12,11 +12,11 @@ import SwiftUI
 struct ToolIconTile: View {
     let icon: String
     let colors: [Color]
-    var size: CGFloat = 46
+    var size: CGFloat = 44
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: colors,
@@ -26,24 +26,13 @@ struct ToolIconTile: View {
                 )
                 .frame(width: size, height: size)
                 .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.28), Color.clear],
-                                startPoint: .topLeading,
-                                endPoint: .center
-                            )
-                        )
+                    RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.26), lineWidth: 1)
-                )
-                .shadow(color: (colors.first ?? .clear).opacity(0.45), radius: size * 0.2, x: 0, y: size * 0.1)
+                .shadow(color: Color.black.opacity(0.35), radius: size * 0.14, x: 0, y: size * 0.08)
             Image(systemName: icon)
-                .font(.system(size: size * 0.42, weight: .bold))
+                .font(.system(size: size * 0.40, weight: .semibold))
                 .foregroundColor(.white)
-                .shadow(color: Color.black.opacity(0.25), radius: 2, x: 0, y: 1)
         }
     }
 }
@@ -65,14 +54,14 @@ struct ToolRowCard: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 15.5, weight: .semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.62))
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundColor(.white.opacity(0.56))
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -84,27 +73,26 @@ struct ToolRowCard: View {
                     if let statusColor {
                         Circle()
                             .fill(statusColor)
-                            .frame(width: 9, height: 9)
-                            .shadow(color: statusColor.opacity(0.9), radius: 5)
+                            .frame(width: 8, height: 8)
                     }
                     if let trailingText {
                         Text(trailingText)
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.55))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.white.opacity(0.5))
                             .lineLimit(1)
                     }
                     if showsChevron {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .heavy))
-                            .foregroundColor(.white.opacity(0.5))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.35))
                     }
                 }
             }
-            .padding(16)
+            .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 24, tint: (colors.first ?? JellyPalette.darkGray).opacity(0.09))
+            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035))
         }
-        .buttonStyle(JellyPressableStyle(scale: 0.975))
+        .buttonStyle(JellyPressableStyle(scale: 0.98))
     }
 }
 
@@ -131,17 +119,17 @@ struct ToolMenuCard: View {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 Button(action: entry.action) {
                     HStack(spacing: 14) {
-                        ToolIconTile(icon: entry.icon, colors: entry.colors, size: 40)
+                        ToolIconTile(icon: entry.icon, colors: entry.colors, size: 38)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title)
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .font(.system(size: 15.5, weight: .semibold))
                                 .foregroundColor(entry.titleColor ?? (entry.destructive ? JellyPalette.error : .white))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                             if let subtitle = entry.subtitle, !subtitle.isEmpty {
                                 Text(subtitle)
-                                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.58))
+                                    .font(.system(size: 12.5, weight: .regular))
+                                    .foregroundColor(.white.opacity(0.56))
                                     .fixedSize(horizontal: false, vertical: true)
                                     .multilineTextAlignment(.leading)
                             }
@@ -149,14 +137,14 @@ struct ToolMenuCard: View {
                         Spacer(minLength: 6)
                         if let value = entry.value, !value.isEmpty {
                             Text(value)
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.55))
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.5))
                                 .lineLimit(1)
                         }
                         if entry.showsChevron {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .heavy))
-                                .foregroundColor(.white.opacity(0.45))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.35))
                         }
                     }
                     .padding(.horizontal, 14)
@@ -177,6 +165,6 @@ struct ToolMenuCard: View {
             }
         }
         .padding(.vertical, 4)
-        .jellyGlass(cornerRadius: 26, tint: tint)
+        .jellyGlass(cornerRadius: 22, tint: tint)
     }
 }

@@ -27,10 +27,7 @@ struct SettingsView: View {
                         ToolMenuCard(entries: [
                             ToolMenuEntry(
                                 icon: "globe",
-                                colors: [
-                                    Color(red: 0.36, green: 0.55, blue: 0.98),
-                                    Color(red: 0.25, green: 0.36, blue: 0.88)
-                                ],
+                                colors: JellyAccent.pair(.blue),
                                 title: loc.t("settings_language_title"),
                                 subtitle: loc.t("settings_language_note"),
                                 value: loc.language.nativeName,
@@ -45,10 +42,7 @@ struct SettingsView: View {
                         ToolMenuCard(entries: [
                             ToolMenuEntry(
                                 icon: "paperplane.fill",
-                                colors: [
-                                    Color(red: 0.25, green: 0.68, blue: 0.98),
-                                    Color(red: 0.14, green: 0.46, blue: 0.85)
-                                ],
+                                colors: JellyAccent.pair(.teal),
                                 title: loc.t("settings_telegram_title"),
                                 subtitle: loc.t("settings_telegram_sub"),
                                 action: {
@@ -59,10 +53,7 @@ struct SettingsView: View {
                             ),
                             ToolMenuEntry(
                                 icon: "chevron.left.forwardslash.chevron.right",
-                                colors: [
-                                    Color(red: 0.42, green: 0.42, blue: 0.46),
-                                    Color(red: 0.26, green: 0.26, blue: 0.30)
-                                ],
+                                colors: JellyAccent.pair(.slate),
                                 title: loc.t("settings_github_title"),
                                 subtitle: loc.t("settings_github_sub"),
                                 action: {
@@ -122,16 +113,16 @@ struct SettingsView: View {
         titleKey: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .bold))
-                Text(loc.t(titleKey))
-                    .font(.system(size: 12.5, weight: .heavy, design: .rounded))
-                    .kerning(0.4)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(loc.t(titleKey).uppercased())
+                    .font(.system(size: 11, weight: .bold))
+                    .kerning(1.2)
             }
-            .foregroundColor(.white.opacity(0.52))
-            .padding(.leading, 6)
+            .foregroundColor(.white.opacity(0.42))
+            .padding(.leading, 4)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,31 +133,31 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(loc.t("settings_version"))
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.75))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.white.opacity(0.7))
                     Spacer()
                     Text(appVersion)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(.white)
                 }
                 Divider().background(Color.white.opacity(0.12))
                 Text(loc.t("settings_about_text"))
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundColor(JellyPalette.lightGray)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(loc.t("settings_credits_title"))
-                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(.white.opacity(0.82))
                 Text(loc.t("settings_credits_hotd0g"))
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(loc.t("settings_credits_zip"))
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(loc.t("settings_credits_app"))
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(JellyPalette.brightGray)
                     .fixedSize(horizontal: false, vertical: true)
             }

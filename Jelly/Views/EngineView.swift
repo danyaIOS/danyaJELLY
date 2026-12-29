@@ -50,10 +50,10 @@ struct EngineView: View {
             .accessibilityLabel(loc.t("common_back"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(loc.t("engine_card_title"))
-                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .font(.system(size: 28, weight: .bold))
                     .foregroundColor(.white)
                 Text(loc.t("device_engine_range"))
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundColor(JellyPalette.brightGray)
             }
             Spacer(minLength: 0)
@@ -117,11 +117,11 @@ struct EngineView: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(loc.t("engine_card_title"))
-                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(.white)
                         Text(loc.t("engine_card_note"))
-                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.72))
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundColor(.white.opacity(0.68))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -222,11 +222,11 @@ private struct InfoRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.62))
+                .font(.system(size: 13, weight: .regular))
+                .foregroundColor(.white.opacity(0.58))
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(valueColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

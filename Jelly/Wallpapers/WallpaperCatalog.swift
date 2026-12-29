@@ -10,11 +10,9 @@
 
 import Foundation
 import UIKit
-import ImageIO
 
 enum WallpaperCatalogSource: String, CaseIterable, Identifiable {
     case cowabunga
-    case apple
     case caPlayground
 
     var id: String { rawValue }
@@ -22,7 +20,6 @@ enum WallpaperCatalogSource: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .cowabunga: return "Cowabunga"
-        case .apple: return "Apple"
         case .caPlayground: return "CA Playground"
         }
     }
@@ -30,14 +27,13 @@ enum WallpaperCatalogSource: String, CaseIterable, Identifiable {
     var bundledName: String {
         switch self {
         case .cowabunga: return "cowabunga"
-        case .apple: return "apple"
         case .caPlayground: return "caplayground"
         }
     }
 
     var baseURL: String {
         switch self {
-        case .cowabunga, .apple:
+        case .cowabunga:
             return "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/main/"
         case .caPlayground:
             return "https://raw.githubusercontent.com/CAPlayground/wallpapers/main/"
@@ -48,8 +44,6 @@ enum WallpaperCatalogSource: String, CaseIterable, Identifiable {
         switch self {
         case .cowabunga:
             return URL(string: "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/main/wallpapers-custom.json")!
-        case .apple:
-            return URL(string: "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/main/wallpapers-apple.json")!
         case .caPlayground:
             return URL(string: "https://raw.githubusercontent.com/CAPlayground/wallpapers/main/wallpapers.json")!
         }
@@ -169,10 +163,13 @@ final class WallpaperCatalogStore: ObservableObject {
                   !name.isEmpty else { continue }
             let path = string(entry["url"]) ?? string(entry["file"]) ?? ""
             guard !path.isEmpty, let fileURL = resolve(base: base, path: path) else { continue }
-            // The catalog only lists animated PosterBoard packs.
+            // The catalog only lists animated PosterBoard packs, and only
+            // entries that ship an animated GIF preview so every tile moves.
             guard fileURL.pathExtension.lowercased() == "tendies" else { continue }
             let previewPath = string(entry["preview"])
-            let previewURL = previewPath.flatMap { resolve(base: base, path: $0) }
+            guard let previewPath,
+                  previewPath.lowercased().hasSuffix(".gif"),
+                  let previewURL = resolve(base: base, path: previewPath) else { continue }
             let creator = string(entry["authors"]) ?? string(entry["creator"]) ?? source.title
             let summary = string(entry["description"]) ?? ""
             let rawId = entry["id"].map { String(describing: $0) } ?? path
@@ -243,107 +240,5 @@ enum CatalogSizeLookup {
             return total
         }
         return nil
-    }
-}
-
-// MARK: - Preview loading (animated GIF frames)
-
-@MainActor
-final class CatalogImageLoader {
-    static let shared = CatalogImageLoader()
-
-    private let cache = NSCache<NSString, UIImage>()
-
-    private init() {
-        cache.countLimit = 180
-    }
-
-    func cachedThumbnail(for url: URL) -> UIImage? {
-        cache.object(forKey: "thumb:\(url.absoluteString)" as NSString)
-    }
-
-    /// First frame, downscaled: used by the catalog grid.
-    func thumbnail(for url: URL) async -> UIImage? {
-        let key = "thumb:\(url.absoluteString)" as NSString
-        if let cached = cache.object(forKey: key) { return cached }
-        guard let data = await Self.fetchData(url) else { return nil }
-        let image = await Task.detached(priority: .utility) {
-            Self.decodeStatic(data: data, maxPixel: 420)
-        }.value
-        guard let image else { return nil }
-        cache.setObject(image, forKey: key)
-        return image
-    }
-
-    /// Animated image for the wallpaper detail preview (GIF frames, capped).
-    func animatedImage(for url: URL, maxPixel: CGFloat = 430, maxFrames: Int = 26) async -> UIImage? {
-        guard let data = await Self.fetchData(url) else { return nil }
-        return await Task.detached(priority: .userInitiated) {
-            Self.decodeAnimated(data: data, maxPixel: maxPixel, maxFrames: maxFrames)
-        }.value
-    }
-
-    private static func fetchData(_ url: URL) async -> Data? {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 30
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
-              !data.isEmpty else { return nil }
-        return data
-    }
-
-    private nonisolated static func decodeStatic(data: Data, maxPixel: CGFloat) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            return UIImage(data: data)
-        }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel
-        ]
-        if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-            return UIImage(cgImage: cg)
-        }
-        return UIImage(data: data)
-    }
-
-    private nonisolated static func decodeAnimated(data: Data, maxPixel: CGFloat, maxFrames: Int) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            return UIImage(data: data)
-        }
-        let count = CGImageSourceGetCount(source)
-        guard count > 1 else { return decodeStatic(data: data, maxPixel: maxPixel) }
-
-        let step = max(1, count / maxFrames)
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: false,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel
-        ]
-        var frames: [UIImage] = []
-        var total: Double = 0
-        var index = 0
-        while index < count && frames.count < maxFrames {
-            if let cg = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) {
-                frames.append(UIImage(cgImage: cg))
-                total += frameDuration(source: source, index: index) * Double(step)
-            }
-            index += step
-        }
-        guard !frames.isEmpty else { return UIImage(data: data) }
-        guard frames.count > 1 else { return frames[0] }
-        return UIImage.animatedImage(with: frames, duration: max(0.1, min(total, 8.0)))
-    }
-
-    private nonisolated static func frameDuration(source: CGImageSource, index: Int) -> Double {
-        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
-              let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any] else { return 0.1 }
-        let unclamped = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? NSNumber)?.doubleValue
-        let clamped = (gif[kCGImagePropertyGIFDelayTime] as? NSNumber)?.doubleValue
-        let delay = unclamped ?? clamped ?? 0.1
-        return delay < 0.02 ? 0.1 : delay
     }
 }

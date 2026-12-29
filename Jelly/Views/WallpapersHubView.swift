@@ -2,9 +2,8 @@
 //  WallpapersHubView.swift
 //  Jelly
 //
-//  Redesigned wallpapers area presented from the Home card: a hub with the
-//  catalog, the user's library, .tendies import, collections reset and a
-//  "delete all" action.
+//  Wallpapers area presented from the Home card. Own dashboard layout:
+//  a featured catalog card, library and import tiles, and compact actions.
 //
 
 import SwiftUI
@@ -38,6 +37,7 @@ struct WallpapersHubView: View {
     @State private var screen: Screen = .hub
     @State private var showImporter = false
     @State private var dialog: HubDialog?
+    @State private var entered = false
 
     private var tendiesType: UTType {
         UTType(filenameExtension: "tendies") ?? .data
@@ -105,22 +105,95 @@ struct WallpapersHubView: View {
         }
     }
 
-    // MARK: - Hub
+    // MARK: - Dashboard
 
     private var hubScreen: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
-                Text(loc.t("wallpapers_hub_section"))
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 12)
+                    .animation(.easeOut(duration: 0.35), value: entered)
+                catalogHero
+                    .opacity(entered ? 1 : 0)
+                    .offset(y: entered ? 0 : 16)
+                    .animation(.easeOut(duration: 0.4).delay(0.05), value: entered)
+                HStack(spacing: 12) {
+                    tile(
+                        icon: "photo.stack.fill",
+                        colors: JellyAccent.pair(.plum),
+                        title: loc.t("wallpapers_library_title"),
+                        subtitle: store.packs.isEmpty
+                            ? loc.t("wallpapers_library_sub_empty")
+                            : loc.f("wallpapers_library_sub_fmt", store.packs.count)
+                    ) {
+                        go(.library)
+                    }
+                    tile(
+                        icon: "tray.and.arrow.down.fill",
+                        colors: JellyAccent.pair(.indigo),
+                        title: loc.t("wallpapers_import"),
+                        subtitle: loc.t("wallpapers_import_sub")
+                    ) {
+                        JellyHaptics.soft()
+                        showImporter = true
+                    }
+                }
+                .opacity(entered ? 1 : 0)
+                .offset(y: entered ? 0 : 16)
+                .animation(.easeOut(duration: 0.4).delay(0.1), value: entered)
+
+                Text(loc.t("wallpapers_manage_section").uppercased())
+                    .font(.system(size: 11, weight: .bold))
+                    .kerning(1.2)
+                    .foregroundColor(.white.opacity(0.42))
                     .padding(.leading, 4)
-                ToolMenuCard(entries: menuEntries)
+                    .padding(.top, 4)
+
+                HStack(spacing: 12) {
+                    compactAction(
+                        icon: "arrow.counterclockwise",
+                        title: loc.t("wallpapers_reset_collections"),
+                        color: JellyAccent.amber
+                    ) {
+                        resetCollections()
+                    }
+                    compactAction(
+                        icon: "trash",
+                        title: loc.t("wallpapers_delete_all"),
+                        color: JellyAccent.red
+                    ) {
+                        guard !store.packs.isEmpty else {
+                            dialog = HubDialog(
+                                kind: .info,
+                                title: loc.t("wallpapers_library_title"),
+                                message: loc.t("wallpapers_library_sub_empty")
+                            )
+                            return
+                        }
+                        dialog = HubDialog(
+                            kind: .deleteAll,
+                            title: loc.t("wallpapers_delete_all_confirm_title"),
+                            message: loc.t("wallpapers_delete_all_confirm_note")
+                        )
+                    }
+                }
+                .opacity(entered ? 1 : 0)
+                .animation(.easeOut(duration: 0.4).delay(0.14), value: entered)
+
+                Text(loc.t("wallpapers_hub_footer"))
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(.white.opacity(0.38))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 6)
+                    .padding(.horizontal, 12)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 28)
         }
+        .onAppear { entered = true }
         .alert(item: $store.alert) { alert in
             var messageText: String?
             if let detail = alert.detail, !detail.isEmpty {
@@ -138,98 +211,132 @@ struct WallpapersHubView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            backButton {
+            Button {
                 JellyHaptics.soft()
                 onClose()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 40, height: 40)
+                    .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             }
-            Text(loc.t("wallpapers_hub_title"))
-                .font(.system(size: 30, weight: .black, design: .rounded))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
+            .accessibilityLabel(loc.t("common_back"))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(loc.t("wallpapers_hub_title"))
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(loc.t("wallpapers_hub_subtitle"))
+                    .font(.system(size: 12.5, weight: .regular))
+                    .foregroundColor(.white.opacity(0.55))
+            }
             Spacer(minLength: 0)
         }
     }
 
-    private var menuEntries: [ToolMenuEntry] {
-        let count = store.packs.count
-        let librarySubtitle = count > 0 ? loc.f("wallpapers_library_sub_fmt", count) : loc.t("wallpapers_library_sub_empty")
-        return [
-            ToolMenuEntry(
-                icon: "square.grid.2x2.fill",
-                colors: [
-                    Color(red: 0.30, green: 0.56, blue: 0.98),
-                    Color(red: 0.16, green: 0.36, blue: 0.88)
-                ],
-                title: loc.t("wallpapers_catalog_title"),
-                subtitle: loc.t("wallpapers_catalog_sub"),
-                action: { go(.catalog) }
-            ),
-            ToolMenuEntry(
-                icon: "photo.stack.fill",
-                colors: [
-                    Color(red: 0.86, green: 0.37, blue: 0.93),
-                    Color(red: 0.62, green: 0.30, blue: 0.92)
-                ],
-                title: loc.t("wallpapers_library_title"),
-                subtitle: librarySubtitle,
-                action: { go(.library) }
-            ),
-            ToolMenuEntry(
-                icon: "tray.and.arrow.down.fill",
-                colors: [
-                    Color(red: 0.48, green: 0.45, blue: 0.98),
-                    Color(red: 0.33, green: 0.26, blue: 0.85)
-                ],
-                title: loc.t("wallpapers_import"),
-                subtitle: loc.t("wallpapers_import_sub"),
-                action: {
-                    JellyHaptics.soft()
-                    showImporter = true
+    private var catalogHero: some View {
+        Button {
+            go(.catalog)
+        } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top) {
+                    ToolIconTile(icon: "square.grid.2x2.fill", colors: JellyAccent.pair(.blue), size: 46)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.55))
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.07), in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                 }
-            ),
-            ToolMenuEntry(
-                icon: "arrow.counterclockwise.circle.fill",
-                colors: [
-                    Color(red: 0.98, green: 0.62, blue: 0.26),
-                    Color(red: 0.92, green: 0.42, blue: 0.16)
-                ],
-                title: loc.t("wallpapers_reset_collections"),
-                titleColor: Color(red: 0.98, green: 0.66, blue: 0.30),
-                showsChevron: false,
-                action: { resetCollections() }
-            ),
-            ToolMenuEntry(
-                icon: "trash.fill",
-                colors: [
-                    Color(red: 0.96, green: 0.32, blue: 0.32),
-                    Color(red: 0.82, green: 0.18, blue: 0.20)
-                ],
-                title: loc.t("wallpapers_delete_all"),
-                destructive: true,
-                showsChevron: false,
-                action: {
-                    dialog = HubDialog(
-                        kind: .deleteAll,
-                        title: loc.t("wallpapers_delete_all_confirm_title"),
-                        message: loc.t("wallpapers_delete_all_confirm_note")
-                    )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(loc.t("wallpapers_catalog_title"))
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.white)
+                    Text(loc.t("wallpapers_catalog_sub"))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.white.opacity(0.58))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
                 }
-            )
-        ]
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(loc.t("wallpapers_catalog_badge"))
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundColor(.white.opacity(0.72))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.07), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .jellyGlass(cornerRadius: 26, tint: JellyAccent.blue.opacity(0.10))
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.98))
     }
 
-    private func backButton(action: @escaping () -> Void) -> some View {
+    private func tile(
+        icon: String,
+        colors: [Color],
+        title: String,
+        subtitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Image(systemName: "chevron.left")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundColor(.white)
-                .frame(width: 42, height: 42)
-                .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 0) {
+                ToolIconTile(icon: icon, colors: colors, size: 42)
+                Spacer(minLength: 14)
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(subtitle)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(.white.opacity(0.52))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 136, alignment: .leading)
+            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035))
         }
-        .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
-        .accessibilityLabel(loc.t("common_back"))
+        .buttonStyle(JellyPressableStyle(scale: 0.975))
+    }
+
+    private func compactAction(
+        icon: String,
+        title: String,
+        color: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(color)
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .jellyGlass(cornerRadius: 18, tint: Color.white.opacity(0.03))
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.975))
     }
 
     private func resetCollections() {

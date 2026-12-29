@@ -55,12 +55,12 @@ struct ComingSoonSheet: View {
                     .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
 
                 Text(loc.f("coming_soon_title_fmt", item.title))
-                    .font(.system(size: 19, weight: .heavy, design: .rounded))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
 
                 Text(loc.t("coming_soon_note"))
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundColor(JellyPalette.lightGray)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

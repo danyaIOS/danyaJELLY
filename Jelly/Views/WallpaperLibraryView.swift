@@ -67,18 +67,18 @@ struct WallpaperLibraryView: View {
                 onBack()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 40, height: 40)
                     .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                    .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             }
             .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("common_back"))
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(loc.t("wallpapers_library_title"))
-                        .font(.system(size: 30, weight: .black, design: .rounded))
+                        .font(.system(size: 26, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -92,8 +92,8 @@ struct WallpaperLibraryView: View {
                     }
                 }
                 Text(loc.t("wallpapers_subtitle"))
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.72))
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(.white.opacity(0.55))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -132,10 +132,10 @@ struct WallpaperLibraryView: View {
                         .foregroundColor(.black)
                 }
                 Text(loc.t("wallpapers_empty_title"))
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundColor(.white)
                 Text(loc.t("wallpapers_empty_sub"))
-                    .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundColor(JellyPalette.lightGray)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -192,7 +192,7 @@ struct WallpaperLibraryView: View {
             }
             .overlay(alignment: .bottomLeading) {
                 Text(pack.name)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -285,7 +285,7 @@ struct WallpaperLibraryView: View {
                     Text(loc.t("wallpaper_apply"))
                 }
             }
-            .font(.system(size: 12.5, weight: .bold, design: .rounded))
+            .font(.system(size: 12.5, weight: .semibold))
             .foregroundColor(.black)
             .lineLimit(1)
             .minimumScaleFactor(0.8)

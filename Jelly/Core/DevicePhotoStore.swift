@@ -360,7 +360,7 @@ extension UIImage {
                 }
             }
             guard startX < w else { return nil }
-            let halfPhoneWidth = Int(Double(h) * 0.27)
+            let halfPhoneWidth = Int(Double(h) * 0.19)
             let cropW = min(w - startX, max(8, halfPhoneWidth))
             return ctx.makeImage()?.cropping(to: CGRect(x: startX, y: 0, width: cropW, height: h))
         }

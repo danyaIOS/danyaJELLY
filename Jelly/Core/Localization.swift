@@ -140,6 +140,10 @@ final class Localizer: ObservableObject {
         "coming_soon_note": "Функция появится в одном из следующих обновлений Jelly.",
 
         "wallpapers_hub_title": "Обои и постеры",
+        "wallpapers_hub_subtitle": "Каталог анимированных обоев и ваша библиотека",
+        "wallpapers_catalog_badge": "Только анимированные .tendies",
+        "wallpapers_manage_section": "Управление",
+        "wallpapers_hub_footer": "Установка обоев выполняется в PosterBoard через движок hotd0g.",
         "wallpapers_hub_section": "Управление обоями",
         "wallpapers_catalog_title": "Каталог обоев",
         "wallpapers_catalog_sub": "Анимированные .tendies из открытых репозиториев",
@@ -358,6 +362,10 @@ final class Localizer: ObservableObject {
         "coming_soon_note": "The feature arrives in one of the next Jelly updates.",
 
         "wallpapers_hub_title": "Wallpapers & posters",
+        "wallpapers_hub_subtitle": "Animated wallpaper catalog and your library",
+        "wallpapers_catalog_badge": "Animated .tendies only",
+        "wallpapers_manage_section": "Management",
+        "wallpapers_hub_footer": "Wallpapers install into PosterBoard through the hotd0g engine.",
         "wallpapers_hub_section": "Wallpaper controls",
         "wallpapers_catalog_title": "Wallpaper catalog",
         "wallpapers_catalog_sub": "Animated .tendies from open repositories",

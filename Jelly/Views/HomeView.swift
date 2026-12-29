@@ -90,8 +90,8 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 GradientTitle(text: "Jelly")
                 Text(loc.t("app_tagline"))
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.78))
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundColor(.white.opacity(0.7))
             }
             Spacer(minLength: 0)
             Button {
@@ -124,7 +124,7 @@ struct HomeView: View {
         section(icon: "checkmark.shield.fill", titleKey: "home_exploit_section") {
             ToolRowCard(
                 icon: "play.fill",
-                colors: [Color(red: 0.30, green: 0.56, blue: 0.98), Color(red: 0.16, green: 0.36, blue: 0.88)],
+                colors: JellyAccent.pair(.blue),
                 title: loc.t("home_exploit_title"),
                 subtitle: loc.t(exploitSubtitleKey),
                 statusColor: engineColor
@@ -139,13 +139,11 @@ struct HomeView: View {
         section(icon: "lock.fill", titleKey: "home_passcode_section") {
             ToolRowCard(
                 icon: "circle.grid.3x3.fill",
-                colors: [Color(red: 0.48, green: 0.45, blue: 0.98), Color(red: 0.33, green: 0.26, blue: 0.85)],
+                colors: JellyAccent.pair(.indigo),
                 title: loc.t("home_passcode_title"),
                 subtitle: loc.t("home_passcode_sub")
             ) {
-                presentComingSoon(titleKey: "home_passcode_title", icon: "circle.grid.3x3.fill", colors: [
-                    Color(red: 0.48, green: 0.45, blue: 0.98), Color(red: 0.33, green: 0.26, blue: 0.85)
-                ])
+                presentComingSoon(titleKey: "home_passcode_title", icon: "circle.grid.3x3.fill", colors: JellyAccent.pair(.indigo))
             }
         }
     }
@@ -154,7 +152,7 @@ struct HomeView: View {
         section(icon: "photo.stack.fill", titleKey: "home_wallpapers_section") {
             ToolRowCard(
                 icon: "photo.on.rectangle.angled",
-                colors: [Color(red: 0.86, green: 0.37, blue: 0.93), Color(red: 0.62, green: 0.30, blue: 0.92)],
+                colors: JellyAccent.pair(.plum),
                 title: loc.t("home_wallpapers_title"),
                 subtitle: loc.t("home_wallpapers_sub")
             ) {
@@ -167,13 +165,11 @@ struct HomeView: View {
         section(icon: "rectangle.dashed", titleKey: "home_resolution_section") {
             ToolRowCard(
                 icon: "arrow.up.left.and.arrow.down.right",
-                colors: [Color(red: 0.28, green: 0.80, blue: 0.78), Color(red: 0.13, green: 0.58, blue: 0.68)],
+                colors: JellyAccent.pair(.teal),
                 title: loc.t("home_resolution_title"),
                 subtitle: loc.t("home_resolution_sub")
             ) {
-                presentComingSoon(titleKey: "home_resolution_title", icon: "arrow.up.left.and.arrow.down.right", colors: [
-                    Color(red: 0.28, green: 0.80, blue: 0.78), Color(red: 0.13, green: 0.58, blue: 0.68)
-                ])
+                presentComingSoon(titleKey: "home_resolution_title", icon: "arrow.up.left.and.arrow.down.right", colors: JellyAccent.pair(.teal))
             }
         }
     }
@@ -182,13 +178,11 @@ struct HomeView: View {
         section(icon: "creditcard.fill", titleKey: "home_wallet_section") {
             ToolRowCard(
                 icon: "wallet.pass.fill",
-                colors: [Color(red: 0.35, green: 0.62, blue: 0.97), Color(red: 0.24, green: 0.42, blue: 0.88)],
+                colors: JellyAccent.pair(.amber),
                 title: loc.t("home_wallet_title"),
                 subtitle: loc.t("home_wallet_sub")
             ) {
-                presentComingSoon(titleKey: "home_wallet_title", icon: "wallet.pass.fill", colors: [
-                    Color(red: 0.35, green: 0.62, blue: 0.97), Color(red: 0.24, green: 0.42, blue: 0.88)
-                ])
+                presentComingSoon(titleKey: "home_wallet_title", icon: "wallet.pass.fill", colors: JellyAccent.pair(.amber))
             }
         }
     }
@@ -198,16 +192,16 @@ struct HomeView: View {
         titleKey: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .bold))
-                Text(loc.t(titleKey))
-                    .font(.system(size: 12.5, weight: .heavy, design: .rounded))
-                    .kerning(0.4)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(loc.t(titleKey).uppercased())
+                    .font(.system(size: 11, weight: .bold))
+                    .kerning(1.2)
             }
-            .foregroundColor(.white.opacity(0.52))
-            .padding(.leading, 6)
+            .foregroundColor(.white.opacity(0.42))
+            .padding(.leading, 4)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

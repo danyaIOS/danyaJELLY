@@ -2,9 +2,10 @@
 //  WallpaperCatalogView.swift
 //  Jelly
 //
-//  Animated .tendies catalog: a three-column poster grid with search,
-//  source filters and a detail sheet that shows an animated preview, the
-//  file size, download and install.
+//  Animated .tendies catalog: a three-column poster grid where every tile
+//  plays its animated preview right away, a search bar, source filters and a
+//  detail sheet with a full-size animated preview, file size, download and
+//  install.
 //
 
 import SwiftUI
@@ -34,9 +35,9 @@ struct WallpaperCatalogView: View {
             if catalog.isOfflineCopy {
                 HStack(spacing: 6) {
                     Image(systemName: "wifi.slash")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 10, weight: .semibold))
                     Text(loc.t("catalog_offline_badge"))
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .medium))
                 }
                 .foregroundColor(JellyPalette.brightGray)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,16 +66,16 @@ struct WallpaperCatalogView: View {
                 onBack()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 40, height: 40)
                     .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                    .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             }
             .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("common_back"))
             Text(loc.t("wallpapers_catalog_title"))
-                .font(.system(size: 30, weight: .black, design: .rounded))
+                .font(.system(size: 26, weight: .bold))
                 .foregroundColor(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -82,17 +83,17 @@ struct WallpaperCatalogView: View {
             if catalog.isRefreshing {
                 ProgressView()
                     .tint(.white)
-                    .scaleEffect(0.85)
+                    .scaleEffect(0.8)
             }
         }
         .padding(.horizontal, 18)
         .padding(.top, 10)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
 
     private var filterRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 sourceChip(title: loc.t("catalog_filter_all"), count: catalog.items.count, source: nil)
                 ForEach(WallpaperCatalogSource.allCases) { source in
                     sourceChip(
@@ -112,25 +113,25 @@ struct WallpaperCatalogView: View {
         return Button {
             guard selectedSource != source else { return }
             JellyHaptics.selection()
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(.easeInOut(duration: 0.18)) {
                 selectedSource = source
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text(title)
-                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .semibold))
                 Text("\(count)")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .opacity(0.75)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .opacity(0.7)
             }
-            .foregroundColor(selected ? .black : .white.opacity(0.82))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .foregroundColor(selected ? .black : .white.opacity(0.78))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
             .background(
                 LinearGradient(
                     colors: selected
                         ? [JellyPalette.white, JellyPalette.lightGray]
-                        : [Color.white.opacity(0.10), Color.white.opacity(0.06)],
+                        : [Color.white.opacity(0.09), Color.white.opacity(0.05)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ),
@@ -138,7 +139,7 @@ struct WallpaperCatalogView: View {
             )
             .overlay(
                 Capsule().strokeBorder(
-                    selected ? Color.white.opacity(0.4) : Color.white.opacity(0.14),
+                    selected ? Color.white.opacity(0.35) : Color.white.opacity(0.11),
                     lineWidth: 1
                 )
             )
@@ -164,8 +165,8 @@ struct WallpaperCatalogView: View {
                 Spacer(minLength: 0)
                 ProgressView().tint(.white)
                 Text(loc.t("catalog_loading"))
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.65))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white.opacity(0.6))
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,11 +174,11 @@ struct WallpaperCatalogView: View {
             VStack(spacing: 10) {
                 Spacer(minLength: 0)
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundColor(.white.opacity(0.35))
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.3))
                 Text(loc.t("catalog_empty"))
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.6))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.white.opacity(0.58))
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -204,14 +205,14 @@ struct WallpaperCatalogView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(.white.opacity(0.6))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white.opacity(0.5))
             TextField(
                 "",
                 text: $query,
-                prompt: Text(loc.t("catalog_search_placeholder")).foregroundColor(.white.opacity(0.5))
+                prompt: Text(loc.t("catalog_search_placeholder")).foregroundColor(.white.opacity(0.45))
             )
-            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .font(.system(size: 14.5, weight: .regular))
             .foregroundColor(.white)
             .textInputAutocapitalization(.never)
             .disableAutocorrection(true)
@@ -220,16 +221,16 @@ struct WallpaperCatalogView: View {
                     query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.5))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.45))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 48)
-        .background(Color.white.opacity(0.08), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+        .padding(.horizontal, 15)
+        .frame(height: 44)
+        .background(Color.white.opacity(0.07), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .padding(.horizontal, 18)
         .padding(.top, 8)
         .padding(.bottom, 10)
@@ -242,7 +243,7 @@ private struct CatalogCell: View {
     let item: WallpaperCatalogItem
     let inLibrary: Bool
     let onTap: () -> Void
-    @State private var image: UIImage?
+    @State private var animation: CatalogAnimation?
 
     var body: some View {
         Button(action: onTap) {
@@ -253,43 +254,43 @@ private struct CatalogCell: View {
                         GeometryReader { geo in
                             ZStack {
                                 LinearGradient(
-                                    colors: [JellyPalette.darkGray, JellyPalette.black],
+                                    colors: [
+                                        Color(red: 0.12, green: 0.12, blue: 0.14),
+                                        Color(red: 0.05, green: 0.05, blue: 0.06)
+                                    ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
-                                if let image {
-                                    Image(uiImage: image)
-                                        .resizable()
-                                        .scaledToFill()
+                                if let animation {
+                                    CatalogGIFView(animation: animation, fill: true)
                                 } else {
-                                    Image(systemName: "sparkles")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundColor(.white.opacity(0.25))
+                                    ProgressView()
+                                        .tint(.white.opacity(0.45))
+                                        .scaleEffect(0.65)
                                 }
                             }
                             .frame(width: geo.size.width, height: geo.size.height)
                             .clipped()
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                     )
                     .overlay(alignment: .topTrailing) {
                         if inLibrary {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
                                 .shadow(color: .black.opacity(0.6), radius: 3, x: 0, y: 1)
                                 .padding(5)
                         }
                     }
-                    .shadow(color: Color.black.opacity(0.35), radius: 8, x: 0, y: 5)
 
                 Text(item.name)
-                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.white.opacity(0.9))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.8)
@@ -299,12 +300,12 @@ private struct CatalogCell: View {
         .buttonStyle(JellyPressableStyle(scale: 0.96, hapticOnPress: false))
         .task(id: item.previewURL?.absoluteString ?? item.id) {
             guard let url = item.previewURL else { return }
-            if let cached = CatalogImageLoader.shared.cachedThumbnail(for: url) {
-                image = cached
+            if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 170, maxFrames: 9) {
+                animation = cached
                 return
             }
-            if let loaded = await CatalogImageLoader.shared.thumbnail(for: url) {
-                image = loaded
+            if let loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 170, maxFrames: 9) {
+                animation = loaded
             }
         }
     }
@@ -319,7 +320,7 @@ private struct CatalogDetailSheet: View {
     let item: WallpaperCatalogItem
     @Environment(\.dismiss) private var dismiss
 
-    @State private var preview: UIImage?
+    @State private var animation: CatalogAnimation?
     @State private var previewLoading = true
     @State private var remoteSize: Int64?
     @State private var sizeLoading = true
@@ -343,62 +344,79 @@ private struct CatalogDetailSheet: View {
         return sizeLoading ? "…" : "—"
     }
 
+    private var previewAspect: CGFloat {
+        if let animation, animation.pixelSize.height > 0 {
+            let ratio = animation.pixelSize.width / animation.pixelSize.height
+            return max(0.32, min(1.4, ratio))
+        }
+        return 9.0 / 19.5
+    }
+
+    private var previewSize: CGSize {
+        let screen = UIScreen.main.bounds.size
+        let maxWidth = min(screen.width * 0.62, 250)
+        let maxHeight = min(screen.height * 0.50, 440)
+        let aspect = previewAspect
+        let width = min(maxWidth, maxHeight * aspect)
+        return CGSize(width: max(120, width), height: max(120, width) / aspect)
+    }
+
     var body: some View {
         ZStack {
             JellyBackground(animated: false)
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     previewCard
-                        .padding(.bottom, 4)
+                        .padding(.bottom, 8)
                     Text(item.name)
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .font(.system(size: 21, weight: .semibold))
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
                     Text(loc.f("catalog_by_fmt", item.creator))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.white.opacity(0.55))
                     if !item.summary.isEmpty {
                         Text(item.summary)
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.75))
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundColor(.white.opacity(0.7))
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 6)
                     }
                     HStack(spacing: 9) {
-                        Image(systemName: "internaldrive.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(.white.opacity(0.6))
+                        Image(systemName: "internaldrive")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.55))
                         Text(loc.t("catalog_size_label"))
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.7))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundColor(.white.opacity(0.65))
                         Spacer(minLength: 8)
                         Text(sizeText)
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(.white)
                             .monospacedDigit()
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
                     )
                     if let errorText {
                         Text(errorText)
-                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                            .font(.system(size: 12.5, weight: .regular))
                             .foregroundColor(JellyPalette.error)
                             .multilineTextAlignment(.center)
                     }
-                    if let pack, pack.isInstalled {
+                    if let pack, !pack.isInstalled {
                         Text(loc.t("catalog_in_library"))
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundColor(JellyPalette.ok)
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 18)
+                .padding(.top, 20)
                 .padding(.bottom, 12)
             }
         }
@@ -423,12 +441,21 @@ private struct CatalogDetailSheet: View {
     }
 
     private var previewCard: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(JellyPalette.darkGray.opacity(0.55))
-            if let preview {
-                CatalogAnimatedImageView(image: preview, contentMode: .scaleAspectFit)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        let size = previewSize
+        return ZStack {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.12, green: 0.12, blue: 0.14),
+                            Color(red: 0.05, green: 0.05, blue: 0.06)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            if let animation {
+                CatalogGIFView(animation: animation, fill: false)
             } else if previewLoading {
                 ProgressView().tint(.white)
             } else {
@@ -437,13 +464,13 @@ private struct CatalogDetailSheet: View {
                     .foregroundColor(.white.opacity(0.3))
             }
         }
-        .frame(width: 190, height: 340)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
+        .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 10)
     }
 
     private var actionArea: some View {
@@ -457,7 +484,7 @@ private struct CatalogDetailSheet: View {
                             ProgressView().tint(.black)
                             Text(loc.t("wallpaper_applying"))
                         } else {
-                            Image(systemName: pack.isInstalled ? "checkmark.circle.fill" : "square.and.arrow.down.fill")
+                            Image(systemName: pack.isInstalled ? "checkmark.circle.fill" : "square.and.arrow.down")
                             Text(loc.t(pack.isInstalled ? "catalog_installed" : "catalog_install"))
                         }
                     }
@@ -477,7 +504,7 @@ private struct CatalogDetailSheet: View {
                             ProgressView().tint(.black)
                             Text(loc.t("catalog_downloading"))
                         } else {
-                            Image(systemName: "arrow.down.circle.fill")
+                            Image(systemName: "arrow.down.circle")
                             Text(loc.t("catalog_download"))
                         }
                     }
@@ -506,11 +533,15 @@ private struct CatalogDetailSheet: View {
             sizeLoading = false
         }
         Task {
-            var loaded: UIImage?
+            var loaded: CatalogAnimation?
             if let url = item.previewURL {
-                loaded = await CatalogImageLoader.shared.animatedImage(for: url)
+                if let cached = CatalogAnimationLoader.shared.cachedAnimation(for: url, maxPixel: 380, maxFrames: 12) {
+                    loaded = cached
+                } else {
+                    loaded = await CatalogAnimationLoader.shared.animation(for: url, maxPixel: 380, maxFrames: 12)
+                }
             }
-            preview = loaded
+            animation = loaded
             previewLoading = false
         }
         Task {
@@ -548,26 +579,5 @@ private struct CatalogDetailSheet: View {
             return
         }
         store.install(pack, engine: engine)
-    }
-}
-
-// MARK: - Animated GIF view
-
-private struct CatalogAnimatedImageView: UIViewRepresentable {
-    let image: UIImage?
-    let contentMode: UIView.ContentMode
-
-    func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView()
-        view.contentMode = contentMode
-        view.clipsToBounds = true
-        view.backgroundColor = .clear
-        return view
-    }
-
-    func updateUIView(_ uiView: UIImageView, context: Context) {
-        if uiView.image !== image {
-            uiView.image = image
-        }
     }
 }

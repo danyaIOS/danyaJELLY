@@ -65,14 +65,14 @@ struct DevicePlaqueView: View {
                     }
 
                     Text(device.modelName)
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .font(.system(size: 21, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
 
                     Text("iOS \(device.osVersion)")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.78))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.72))
 
                     HStack(spacing: 7) {
                         RoundedRectangle(cornerRadius: 4.5, style: .continuous)
@@ -94,8 +94,8 @@ struct DevicePlaqueView: View {
                             )
                             .shadow(color: finishColor.opacity(0.6), radius: 5, x: 0, y: 2)
                         Text(colorText)
-                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.85))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundColor(.white.opacity(0.8))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -188,7 +188,7 @@ struct DevicePlaqueView: View {
 
     private var plaqueBackground: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
@@ -199,10 +199,10 @@ struct DevicePlaqueView: View {
                         endPoint: .bottomTrailing
                     )
                 )
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(
                     RadialGradient(
-                        colors: [finishColor.opacity(glow ? 0.34 : 0.16), Color.clear],
+                        colors: [finishColor.opacity(glow ? 0.22 : 0.10), Color.clear],
                         center: .topTrailing,
                         startRadius: 0,
                         endRadius: 240
@@ -210,28 +210,28 @@ struct DevicePlaqueView: View {
                 )
                 .animation(
                     motionAllowed
-                        ? .easeInOut(duration: 2.8).repeatForever(autoreverses: true)
+                        ? .easeInOut(duration: 3.4).repeatForever(autoreverses: true)
                         : nil,
                     value: glow
                 )
         }
-        .shadow(color: finishColor.opacity(glow ? 0.36 : 0.14), radius: glow ? 22 : 12, x: 0, y: 8)
+        .shadow(color: finishColor.opacity(glow ? 0.20 : 0.08), radius: glow ? 18 : 10, x: 0, y: 8)
         .shadow(color: Color.black.opacity(0.45), radius: 14, x: 0, y: 8)
     }
 
     private var plaqueBorder: some View {
-        RoundedRectangle(cornerRadius: 30, style: .continuous)
+        RoundedRectangle(cornerRadius: 26, style: .continuous)
             .strokeBorder(
                 LinearGradient(
                     colors: [
-                        finishColor.opacity(0.9),
-                        Color.white.opacity(0.16),
-                        finishColor.opacity(0.38)
+                        finishColor.opacity(0.62),
+                        Color.white.opacity(0.14),
+                        finishColor.opacity(0.24)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ),
-                lineWidth: 1.5
+                lineWidth: 1.2
             )
             .allowsHitTesting(false)
     }
@@ -240,7 +240,7 @@ struct DevicePlaqueView: View {
         GeometryReader { geo in
             let w = geo.size.width
             LinearGradient(
-                colors: [Color.clear, Color.white.opacity(0.11), Color.clear],
+                colors: [Color.clear, Color.white.opacity(0.06), Color.clear],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -249,12 +249,12 @@ struct DevicePlaqueView: View {
             .offset(x: shimmer ? w + 90 : -110, y: -geo.size.height * 0.3)
             .animation(
                 motionAllowed
-                    ? .easeInOut(duration: 2.6).repeatForever(autoreverses: false)
+                    ? .easeInOut(duration: 3.4).repeatForever(autoreverses: false)
                     : nil,
                 value: shimmer
             )
         }
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .allowsHitTesting(false)
     }
 
@@ -299,32 +299,31 @@ private struct DeviceArtwork: View {
     let device: DeviceIdentity
     let finishColor: Color
     let motionAllowed: Bool
+    @State private var drift = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !motionAllowed)) { context in
-            let t = motionAllowed ? context.date.timeIntervalSinceReferenceDate : 0
-            let waveY = CGFloat(sin(t * 1.45)) * 4.5
-            let waveX = CGFloat(sin(t * 0.72 + 0.9)) * 2.0
-            let waveRotation = sin(t * 0.85 + 0.3) * 2.6
-            let waveScale = 1 + CGFloat(sin(t * 1.45 + 1.1)) * 0.012
-
-            ZStack {
-                DeviceBackPhotoView(device: device)
-                    .frame(height: 104)
-                    .offset(x: -22, y: 3)
-                    .rotationEffect(.degrees(-9))
-                    .shadow(color: finishColor.opacity(0.4), radius: 10, x: 0, y: 6)
-                DevicePhotoView(device: device)
-                    .frame(width: 66, height: 106)
-                    .offset(x: 10, y: 0)
-                    .shadow(color: finishColor.opacity(0.45), radius: 12, x: 0, y: 8)
-            }
-            .frame(width: 92, height: 112)
-            .offset(x: waveX, y: waveY)
-            .rotationEffect(.degrees(waveRotation))
-            .scaleEffect(waveScale)
+        ZStack {
+            DeviceBackPhotoView(device: device)
+                .frame(height: 104)
+                .offset(x: -19, y: 2)
+                .rotationEffect(.degrees(-8))
+                .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 5)
+            DevicePhotoView(device: device)
+                .frame(width: 64, height: 106)
+                .offset(x: 8, y: 0)
+                .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 7)
         }
         .frame(width: 92, height: 112)
+        .offset(y: drift ? -4.0 : 4.0)
+        .rotationEffect(.degrees(drift ? 1.7 : -1.7))
+        .animation(
+            motionAllowed ? .easeInOut(duration: 3.2).repeatForever(autoreverses: true) : nil,
+            value: drift
+        )
+        .onAppear {
+            guard motionAllowed else { return }
+            drift = true
+        }
     }
 }
 

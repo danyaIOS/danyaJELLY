@@ -36,6 +36,44 @@ enum JellyPalette {
     )
 }
 
+/// Restrained accent set for the business-like redesign: muted tones used
+/// sparingly on icons and small highlights, never on large surfaces.
+enum JellyAccent {
+    enum Tone {
+        case blue
+        case indigo
+        case plum
+        case teal
+        case amber
+        case red
+        case slate
+
+        var color: Color {
+            switch self {
+            case .blue: return JellyAccent.blue
+            case .indigo: return JellyAccent.indigo
+            case .plum: return JellyAccent.plum
+            case .teal: return JellyAccent.teal
+            case .amber: return JellyAccent.amber
+            case .red: return JellyAccent.red
+            case .slate: return JellyAccent.slate
+            }
+        }
+    }
+
+    static let blue = Color(red: 0.33, green: 0.52, blue: 0.86)
+    static let indigo = Color(red: 0.40, green: 0.43, blue: 0.80)
+    static let plum = Color(red: 0.58, green: 0.38, blue: 0.70)
+    static let teal = Color(red: 0.24, green: 0.60, blue: 0.62)
+    static let amber = Color(red: 0.80, green: 0.56, blue: 0.28)
+    static let red = Color(red: 0.84, green: 0.34, blue: 0.34)
+    static let slate = Color(red: 0.40, green: 0.44, blue: 0.52)
+
+    static func pair(_ tone: Tone) -> [Color] {
+        [tone.color, tone.color.opacity(0.68)]
+    }
+}
+
 struct JellyBackground: View {
     /// Animated only where it is the main screen backdrop: full-screen sheets and
     /// Settings use the static variant so Liquid Glass cards stop re-blurring every frame.
@@ -306,7 +344,7 @@ struct GlassCard<Content: View>: View {
         content()
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 30, tint: tint)
+            .jellyGlass(cornerRadius: 24, tint: tint)
     }
 }
 
@@ -315,7 +353,7 @@ struct JellyPrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .font(.system(size: 16, weight: .semibold))
             .foregroundColor(.black)
             .padding(.vertical, 14)
             .padding(.horizontal, 20)
@@ -338,7 +376,7 @@ struct JellyPrimaryButtonStyle: ButtonStyle {
 struct JellySecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundColor(.white)
             .padding(.vertical, 11)
             .padding(.horizontal, 16)

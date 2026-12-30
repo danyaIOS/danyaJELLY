@@ -519,7 +519,7 @@ enum PosterBoardInstaller {
             } else if name == "com.apple.posterkit.provider.contents.userInfo" {
                 setPlistValue(key: "wallpaperRepresentingIdentifier", value: newID, at: file, onlyIfPresent: true)
             } else if name.hasSuffix("Wallpaper.plist") {
-                setPlistValue(key: "identifier", value: newID, at: file, onlyIfPresent: false)
+                setPlistValue(key: "identifier", value: String(newID), at: file, onlyIfPresent: false)
             }
         }
     }

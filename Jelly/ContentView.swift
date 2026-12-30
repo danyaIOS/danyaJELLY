@@ -9,6 +9,7 @@ struct ContentView: View {
     @EnvironmentObject private var loc: Localizer
     @EnvironmentObject private var engine: Hotd0gEngine
     @EnvironmentObject private var store: TendiesStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSettings = false
     @State private var languageFlash = false
 
@@ -28,6 +29,14 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.25), value: loc.language)
+        .onAppear {
+            engine.startOnLaunch()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                engine.handleForeground()
+            }
+        }
         .onChange(of: loc.language) { _ in
             flashLanguageSwitch()
         }

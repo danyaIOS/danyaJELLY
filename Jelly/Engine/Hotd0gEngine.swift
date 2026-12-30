@@ -762,6 +762,26 @@ final class Hotd0gEngine: ObservableObject {
         }
     }
 
+    /// Starts the engine by itself when the app opens, so it is ready from the
+    /// first launch without tapping «Запустить эксплойт».
+    func startOnLaunch() {
+        guard phase == .idle, isSupported, !isSimulator else { return }
+        activate()
+    }
+
+    /// Retries a failed Siri/Shortcuts connection when the user comes back from
+    /// Settings after enabling Siri & Search for Jelly.
+    func handleForeground() {
+        switch phase {
+        case .idle:
+            startOnLaunch()
+        case .failed(let code) where code == "siri":
+            activate()
+        default:
+            break
+        }
+    }
+
     /// Adopts the folder the user picked under "On My iPhone", then retries activation.
     func setCarrierFolder(_ url: URL) {
         guard !isWorking else { return }

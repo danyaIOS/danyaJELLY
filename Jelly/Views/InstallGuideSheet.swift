@@ -2,10 +2,11 @@
 //  InstallGuideSheet.swift
 //  Jelly
 //
-//  Compact post-install guide: warns about the quick refresh and tells where
-//  to find the pack in the wallpaper gallery. The "installed" header appears
-//  only right after an install; from a pack card it shows the plain instruction.
-//
+//  Compact post-install guide: opens PosterBoard (closing it from the app
+//  switcher makes PosterBoard reload its descriptor store, no reboot needed)
+//  and tells where to find the pack in the wallpaper gallery. The "installed"
+//  header appears only right after an install; from a pack card it shows the
+//  plain instruction.
 
 import SwiftUI
 import UIKit
@@ -14,7 +15,7 @@ struct InstallGuideSheet: View {
     @EnvironmentObject private var loc: Localizer
     let guide: InstallGuide
     @Environment(\.dismiss) private var dismiss
-    @State private var cancelledRefresh = false
+    @State private var openPosterBoardAfterDismiss = false
 
     var body: some View {
         ZStack {
@@ -27,9 +28,7 @@ struct InstallGuideSheet: View {
                             refreshNotice
                         }
                         stepsCard
-                        if guide.justInstalled {
-                            fallbackCard
-                        }
+                        fallbackCard
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -39,23 +38,29 @@ struct InstallGuideSheet: View {
                 footer
             }
         }
-        .jellySheetSmallDetent(height: guide.justInstalled ? 520 : 360)
+        .jellySheetSmallDetent(height: guide.justInstalled ? 560 : 420)
         .onDisappear {
-            // Right after an install run the silent quick refresh so PosterBoard
-            // re-reads its descriptor store and the new pack shows up in the gallery.
-            // The X button cancels it: the phone stays as it is.
-            guard guide.justInstalled, !cancelledRefresh else { return }
+            // PosterBoard reads descriptors only when its process starts.
+            // Opening it and closing it from the app switcher makes the
+            // gallery re-read the packs without any reboot.
+            guard openPosterBoardAfterDismiss else { return }
+            openPosterBoardAfterDismiss = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                ScreenRefresh.shared.trigger()
+                PosterBoardLauncher.openPosterBoard()
             }
         }
         .preferredColorScheme(.dark)
     }
 
+    private func dismissGuide(openPosterBoard: Bool) {
+        openPosterBoardAfterDismiss = openPosterBoard
+        dismiss()
+    }
+
     private var refreshNotice: some View {
         GlassCard(tint: JellyPalette.white.opacity(0.08), padding: 12) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "arrow.triangle.2.circlepath")
+                Image(systemName: "arrow.up.forward.app.fill")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
                     .frame(width: 22, height: 22)
@@ -143,11 +148,7 @@ struct InstallGuideSheet: View {
                     }
                 }
                 Button {
-                    cancelledRefresh = true
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        PosterBoardLauncher.openPosterBoard()
-                    }
+                    dismissGuide(openPosterBoard: true)
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "arrow.up.forward.app.fill")
@@ -162,8 +163,7 @@ struct InstallGuideSheet: View {
 
     private var closeButton: some View {
         Button {
-            cancelledRefresh = true
-            dismiss()
+            dismissGuide(openPosterBoard: false)
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 12, weight: .bold))
@@ -178,7 +178,7 @@ struct InstallGuideSheet: View {
 
     private var footer: some View {
         Button {
-            dismiss()
+            dismissGuide(openPosterBoard: guide.justInstalled)
         } label: {
             Text(loc.t("wallpaper_guide_done"))
                 .font(.system(size: 15.5, weight: .semibold, design: .rounded))

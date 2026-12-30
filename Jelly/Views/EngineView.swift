@@ -15,6 +15,7 @@ struct EngineView: View {
     let onClose: () -> Void
     @State private var copiedAppID = false
     @State private var showSigningHelp = false
+    @State private var autoShowedSigningHelp = false
     @State private var showCarrierPicker = false
     @State private var siriStatusKey = ShortcutsAccess.currentKey
     @State private var requestingSiri = false
@@ -35,6 +36,10 @@ struct EngineView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             siriStatusKey = ShortcutsAccess.currentKey
+            if engine.failureKey == "signing", !autoShowedSigningHelp {
+                autoShowedSigningHelp = true
+                showSigningHelp = true
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             siriStatusKey = ShortcutsAccess.currentKey

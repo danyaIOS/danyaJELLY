@@ -181,6 +181,19 @@ struct WallpapersHubView: View {
                 .opacity(entered ? 1 : 0)
                 .animation(.easeOut(duration: 0.4).delay(0.14), value: entered)
 
+                ToolRowCard(
+                    icon: "arrow.up.forward.app.fill",
+                    colors: JellyAccent.pair(.blue),
+                    title: loc.t("wallpaper_open_posterboard"),
+                    subtitle: loc.t("wallpaper_open_posterboard_sub")
+                ) {
+                    JellyHaptics.soft()
+                    PosterBoardLauncher.openPosterBoard()
+                }
+                .opacity(entered ? 1 : 0)
+                .offset(y: entered ? 0 : 16)
+                .animation(.easeOut(duration: 0.4).delay(0.18), value: entered)
+
                 Text(loc.t("wallpapers_hub_footer"))
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(.white.opacity(0.38))

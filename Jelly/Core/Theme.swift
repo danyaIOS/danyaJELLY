@@ -201,99 +201,83 @@ struct JellyGlassShapeSurface<S: InsettableShape>: View {
 }
 
 struct JellyBackground: View {
-    /// Active on every screen by default. Motion is driven by a slow periodic
-    /// timeline (about 6 fps) rather than repeatForever animations, so glass
-    /// cards above it re-sample the backdrop rarely and the phone stays cool.
+    /// Smoothly animated on every screen (60/120 fps via Core Animation).
     var animated: Bool = true
+    @State private var animate = false
 
     var body: some View {
-        let moving = animated && JellyGlassSupport.ambientMotionAllowed
-        TimelineView(.periodic(from: .now, by: moving ? 0.25 : 3600)) { context in
-            let phase = moving ? timelinePhase(context.date) : 0
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                ZStack {
-                    LinearGradient(
-                        colors: [
-                            JellyPalette.black,
-                            Color(red: 0.045, green: 0.045, blue: 0.052),
-                            JellyPalette.black
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        JellyPalette.black,
+                        Color(red: 0.045, green: 0.045, blue: 0.052),
+                        JellyPalette.black
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
 
-                    // Lightweight radial glows (no blur passes).
-                    Rectangle()
-                        .fill(
-                            RadialGradient(
-                                colors: [Color.white.opacity(0.10), Color.clear],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: w * 0.7
-                            )
+                Rectangle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color.white.opacity(0.10), Color.clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: w * 0.7
                         )
-                        .frame(width: w * 1.35, height: w * 1.35)
-                        .offset(
-                            x: -w * (0.06 + 0.24 * phase),
-                            y: -h * (0.38 - 0.08 * phase)
-                        )
-                    Rectangle()
-                        .fill(
-                            RadialGradient(
-                                colors: [JellyPalette.gray.opacity(0.26), Color.clear],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: w * 0.7
-                            )
-                        )
-                        .frame(width: w * 1.35, height: w * 1.35)
-                        .offset(
-                            x: w * (0.18 - 0.44 * phase),
-                            y: h * (0.38 - 0.10 * phase)
-                        )
+                    )
+                    .frame(width: w * 1.35, height: w * 1.35)
+                    .offset(x: animate ? -w * 0.30 : -w * 0.06, y: animate ? -h * 0.30 : -h * 0.38)
 
-                    jellySheet(
-                        width: w * 1.3,
-                        height: h * 0.46,
-                        top: Color.white.opacity(0.10),
-                        bottom: JellyPalette.gray.opacity(0.14),
-                        rotation: -16,
-                        highlightOffset: CGSize(width: -w * 0.20, height: -h * 0.12)
+                Rectangle()
+                    .fill(
+                        RadialGradient(
+                            colors: [JellyPalette.gray.opacity(0.26), Color.clear],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: w * 0.7
+                        )
                     )
-                    .offset(
-                        x: w * (0.08 - 0.20 * phase),
-                        y: h * (0.26 - 0.06 * phase)
-                    )
+                    .frame(width: w * 1.35, height: w * 1.35)
+                    .offset(x: animate ? -w * 0.26 : w * 0.18, y: animate ? h * 0.28 : h * 0.38)
 
-                    jellySheet(
-                        width: w * 1.2,
-                        height: h * 0.44,
-                        top: JellyPalette.brightGray.opacity(0.12),
-                        bottom: JellyPalette.darkGray.opacity(0.4),
-                        rotation: 14,
-                        highlightOffset: CGSize(width: w * 0.18, height: -h * 0.10)
-                    )
-                    .offset(
-                        x: w * (-0.08 + 0.22 * phase),
-                        y: -h * (0.24 + 0.06 * phase)
-                    )
+                jellySheet(
+                    width: w * 1.3,
+                    height: h * 0.46,
+                    top: Color.white.opacity(0.10),
+                    bottom: JellyPalette.gray.opacity(0.14),
+                    rotation: -16,
+                    highlightOffset: CGSize(width: -w * 0.20, height: -h * 0.12)
+                )
+                .offset(x: animate ? -w * 0.12 : w * 0.08, y: animate ? h * 0.20 : h * 0.26)
 
-                    ForEach(0..<6, id: \.self) { index in
-                        bubble(index: index, width: w, height: h, phase: phase)
-                    }
+                jellySheet(
+                    width: w * 1.2,
+                    height: h * 0.44,
+                    top: JellyPalette.brightGray.opacity(0.12),
+                    bottom: JellyPalette.darkGray.opacity(0.4),
+                    rotation: 14,
+                    highlightOffset: CGSize(width: w * 0.18, height: -h * 0.10)
+                )
+                .offset(x: animate ? w * 0.14 : -w * 0.08, y: animate ? -h * 0.30 : -h * 0.24)
+
+                ForEach(0..<6, id: \.self) { index in
+                    bubble(index: index, width: w, height: h)
                 }
-                .frame(width: w, height: h)
-                .clipped()
             }
-            .ignoresSafeArea()
+            .frame(width: w, height: h)
+            .clipped()
         }
-    }
-
-    private func timelinePhase(_ date: Date) -> CGFloat {
-        let t = date.timeIntervalSinceReferenceDate
-        return CGFloat((sin(t * 2 * .pi / 15.0) + 1) / 2)
+        .ignoresSafeArea()
+        .onAppear {
+            guard animated, JellyGlassSupport.ambientMotionAllowed else { return }
+            withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
+                animate = true
+            }
+        }
     }
 
     private func jellySheet(
@@ -340,13 +324,11 @@ struct JellyBackground: View {
             .rotationEffect(.degrees(rotation))
     }
 
-    private func bubble(index: Int, width: CGFloat, height: CGFloat, phase: CGFloat) -> some View {
+    private func bubble(index: Int, width: CGFloat, height: CGFloat) -> some View {
         let seed = Double(index) * 1.618
         let x = CGFloat((sin(seed * 2.3) + 1) / 2) * width
         let y = CGFloat((cos(seed * 1.7) + 1) / 2) * height
         let size = CGFloat(8 + (index * 7) % 18)
-        let local = CGFloat((sin(Double(phase) * .pi + Double(index) * 0.8) + 1) / 2)
-        let travel = -CGFloat(44 + (index % 3) * 12)
         return Circle()
             .fill(Color.white.opacity(0.035))
             .frame(width: size, height: size)
@@ -358,7 +340,15 @@ struct JellyBackground: View {
                     .offset(x: -size * 0.18, y: -size * 0.18)
             )
             .position(x: x, y: y)
-            .offset(y: 14 + (travel - 14) * local)
+            .offset(y: animate ? CGFloat(-30 - (index % 3) * 12) : 14)
+            .animation(
+                animated
+                    ? .easeInOut(duration: 4.4 + Double(index % 3) * 0.9)
+                        .repeatForever(autoreverses: true)
+                        .delay(Double(index % 4) * 0.2)
+                    : nil,
+                value: animate
+            )
     }
 }
 
@@ -632,7 +622,7 @@ struct GradientTitle: View {
                         .frame(width: max(w * 0.72, 46), height: h * 2)
                         .rotationEffect(.degrees(16))
                         .offset(x: sweep ? w * 1.25 : -w * 1.15, y: -h * 0.5)
-                        .animation(.linear(duration: 3.2).repeatCount(2, autoreverses: false), value: sweep)
+                        .animation(.linear(duration: 3.2).repeatForever(autoreverses: false), value: sweep)
                     }
                     .mask(
                         GeometryReader { geo in

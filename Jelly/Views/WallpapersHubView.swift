@@ -194,6 +194,19 @@ struct WallpapersHubView: View {
                 .offset(y: entered ? 0 : 16)
                 .animation(.easeOut(duration: 0.4).delay(0.18), value: entered)
 
+                ToolRowCard(
+                    icon: "arrow.clockwise",
+                    colors: JellyAccent.pair(.teal),
+                    title: loc.t("wallpaper_respring"),
+                    subtitle: loc.t("wallpaper_respring_sub")
+                ) {
+                    JellyHaptics.soft()
+                    ScreenRefresh.shared.trigger()
+                }
+                .opacity(entered ? 1 : 0)
+                .offset(y: entered ? 0 : 16)
+                .animation(.easeOut(duration: 0.4).delay(0.22), value: entered)
+
                 Text(loc.t("wallpapers_hub_footer"))
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundColor(.white.opacity(0.38))

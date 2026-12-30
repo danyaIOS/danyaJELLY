@@ -59,6 +59,7 @@ enum PosterBoardInstaller {
         pack: WallpaperPack,
         vaultRoot: URL,
         knownIDs: [String] = [],
+        knownGroups: [[String]] = [],
         replacingIDs: [String] = [],
         engine: Hotd0gCore
     ) throws -> PosterInstallReport {
@@ -97,7 +98,7 @@ enum PosterBoardInstaller {
         var writtenIDs: [String] = []
         var usedExt: String?
         let collectionsTarget = collectionsTargetProvider(engine: engine, extensionsRoot: extensionsRoot)
-        removeDuplicateCopies(keeping: collectionsTarget, knownIDs: knownIDs, engine: engine, extensionsRoot: extensionsRoot)
+        cleanupDuplicateCopies(keeping: collectionsTarget, groups: knownGroups, engine: engine, extensionsRoot: extensionsRoot)
         if !replacingIDs.isEmpty {
             let oldIdentifiers = descriptorIdentifiers(for: replacingIDs, engine: engine, extensionsRoot: extensionsRoot)
             removeDescriptors(ids: replacingIDs, engine: engine, extensionsRoot: extensionsRoot)
@@ -310,18 +311,17 @@ enum PosterBoardInstaller {
     }
 
     /// Picks the single Collections provider that receives new descriptors.
-    /// The legacy WallpaperKit provider is read on every iOS version (including
-    /// the new posters gallery), so it is preferred whenever it exists; the
-    /// modern Posters provider is the fallback. Writing the same wallpaper into
-    /// both providers made the gallery show every pack twice, so only this one
-    /// provider is written to.
+    /// On iOS 26.4+ / iOS 27 the modern Posters provider is the one the gallery
+    /// reads, so it wins whenever it exists; older systems fall back to the
+    /// legacy WallpaperKit provider. Writing into both providers made every
+    /// pack appear twice, so only this one provider is written to.
     private static func collectionsTargetProvider(engine: Hotd0gCore, extensionsRoot: URL) -> String {
         let providers = collectionsProviders(engine: engine, extensionsRoot: extensionsRoot)
-        if let legacy = providers.first(where: { $0.caseInsensitiveCompare(collectionsLegacy) == .orderedSame }) {
-            return legacy
-        }
         if let modern = providers.first(where: { $0.caseInsensitiveCompare(collectionsModern) == .orderedSame }) {
             return modern
+        }
+        if let legacy = providers.first(where: { $0.caseInsensitiveCompare(collectionsLegacy) == .orderedSame }) {
+            return legacy
         }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let modernOS = os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4)
@@ -409,47 +409,46 @@ enum PosterBoardInstaller {
         }
     }
 
-    /// Old builds mirrored every wallpaper into both Collections providers, so
-    /// the gallery listed each pack twice (two identical tiles). Tracked copies
-    /// of the same wallpaper in secondary providers are removed here, keeping
-    /// the copy in the primary provider; packs that only exist in the secondary
-    /// provider are left untouched.
-    private static func removeDuplicateCopies(
+    /// Older builds could leave several descriptors for one pack across both
+    /// Collections providers (or across renamed re-installs), which showed up
+    /// as two identical wallpapers in the gallery. Per pack, only one tracked
+    /// descriptor copy is kept — preferring the active provider.
+    private static func cleanupDuplicateCopies(
         keeping targetExt: String,
-        knownIDs: [String],
+        groups: [[String]],
         engine: Hotd0gCore,
         extensionsRoot: URL
     ) {
-        let known = Set(knownIDs.filter { !$0.isEmpty }.map { $0.uppercased() })
-        guard !known.isEmpty else { return }
-        let targetDir = extensionsRoot
-            .appendingPathComponent(targetExt, isDirectory: true)
-            .appendingPathComponent("descriptors", isDirectory: true)
-        _ = try? engine.ensureAccess(to: targetDir.path, writable: false)
-        let targetNames = Set(((try? engine.listDirectory(targetDir.path)) ?? []).map { $0.uppercased() })
-        var targetIdentifiers = Set<String>()
-        if engine.isDirectory(targetDir.path) {
-            for name in (try? engine.listDirectory(targetDir.path)) ?? [] where known.contains(name.uppercased()) {
-                if let identifier = descriptorIdentifier(of: targetDir.appendingPathComponent(name, isDirectory: true), engine: engine) {
-                    targetIdentifiers.insert(identifier)
-                }
-            }
-        }
-        for provider in collectionsProviders(engine: engine, extensionsRoot: extensionsRoot)
-            where provider.caseInsensitiveCompare(targetExt) != .orderedSame {
+        let providers = collectionsProviders(engine: engine, extensionsRoot: extensionsRoot)
+        guard !providers.isEmpty else { return }
+        var directories: [String: [String: URL]] = [:]
+        for provider in providers {
             let descriptors = extensionsRoot
                 .appendingPathComponent(provider, isDirectory: true)
                 .appendingPathComponent("descriptors", isDirectory: true)
             _ = try? engine.ensureAccess(to: descriptors.path, writable: true)
             guard engine.isDirectory(descriptors.path) else { continue }
+            var map: [String: URL] = [:]
             for name in (try? engine.listDirectory(descriptors.path)) ?? [] {
-                let upper = name.uppercased()
-                guard known.contains(upper) || targetNames.contains(upper) else { continue }
-                let dir = descriptors.appendingPathComponent(name, isDirectory: true)
-                let identifier = descriptorIdentifier(of: dir, engine: engine)
-                if targetNames.contains(upper) || (identifier.map { targetIdentifiers.contains($0) } ?? false) {
-                    try? engine.removeItem(dir.path)
+                map[name.uppercased()] = descriptors.appendingPathComponent(name, isDirectory: true)
+            }
+            directories[provider] = map
+        }
+        for group in groups where !group.isEmpty {
+            let lowered = Set(group.map { $0.uppercased() })
+            var copies: [(provider: String, dir: URL)] = []
+            for provider in providers {
+                guard let map = directories[provider] else { continue }
+                for id in lowered {
+                    if let dir = map[id] {
+                        copies.append((provider, dir))
+                    }
                 }
+            }
+            guard copies.count > 1 else { continue }
+            let keeper = copies.first(where: { $0.provider.caseInsensitiveCompare(targetExt) == .orderedSame }) ?? copies[0]
+            for copy in copies where copy.dir.path != keeper.dir.path {
+                try? engine.removeItem(copy.dir.path)
             }
         }
     }

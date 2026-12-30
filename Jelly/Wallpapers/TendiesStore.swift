@@ -577,6 +577,7 @@ final class TendiesStore: ObservableObject {
         let vault = vaultRoot
         let core = engine.core
         let knownIDs = packs.flatMap { $0.installedDescriptorIDs }
+        let knownGroups = packs.map { $0.installedDescriptorIDs }
         let replacingIDs = pack.installedDescriptorIDs
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<PosterInstallReport, Error> in
@@ -585,6 +586,7 @@ final class TendiesStore: ObservableObject {
                         pack: pack,
                         vaultRoot: vault,
                         knownIDs: knownIDs,
+                        knownGroups: knownGroups,
                         replacingIDs: replacingIDs,
                         engine: core
                     )

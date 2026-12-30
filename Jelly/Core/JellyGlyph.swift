@@ -368,57 +368,74 @@ struct JellyGlyph: View {
     }
 }
 
-/// Small helper for tinted glyph frames used across the app. Driven by a slow
-/// periodic timeline instead of repeatForever animations, so glyphs stay gently
-/// in motion without keeping the render loop at 60/120 fps (and heating the
-/// phone).
+/// Small helper for tinted glyph frames used across the app. Animates on the
+/// display refresh rate (60/120 fps) with GPU transforms only.
 struct JellyAnimatedGlyph: View {
     let symbol: String
     var size: CGFloat = 24
     var color: Color = .white
     var animates: Bool = true
 
+    @State private var active = false
+
     private var kind: JellyGlyphKind { JellyGlyphKind(symbol: symbol) }
 
-    private var moving: Bool {
-        animates && JellyGlassSupport.ambientMotionAllowed && kind.motion != .none
+    var body: some View {
+        JellyGlyph(symbol: symbol, color: color)
+            .frame(width: size, height: size)
+            .rotationEffect(rotation)
+            .scaleEffect(scale)
+            .offset(y: offsetY)
+            .animation(animations ? animation : nil, value: active)
+            .onAppear {
+                guard animates, JellyGlassSupport.ambientMotionAllowed, !active else { return }
+                active = true
+            }
     }
 
-    var body: some View {
-        if moving {
-            TimelineView(.periodic(from: .now, by: 0.2)) { context in
-                glyph(t: context.date.timeIntervalSinceReferenceDate)
-            }
-        } else {
-            JellyGlyph(symbol: symbol, color: color)
-                .frame(width: size, height: size)
+    private var animations: Bool {
+        animates && JellyGlassSupport.ambientMotionAllowed
+    }
+
+    private var rotation: Angle {
+        guard animations, active else { return .zero }
+        switch kind.motion {
+        case .spin: return .degrees(360)
+        case .sway: return .degrees(7)
+        default: return .degrees(0)
         }
     }
 
-    private func glyph(t: TimeInterval) -> some View {
-        let phase = Double(symbol.hashValue & 0xFF) / 255.0 * 6.28
-        var angle: Double = 0
-        var scale: CGFloat = 1
-        var dy: CGFloat = 0
+    private var scale: CGFloat {
+        guard animations, active else { return 1 }
+        switch kind.motion {
+        case .pulse: return 1.07
+        case .float, .sway, .spin: return 1.03
+        case .none: return 1
+        }
+    }
+
+    private var offsetY: CGFloat {
+        guard animations, active else { return 0 }
+        switch kind.motion {
+        case .float: return -1.2
+        case .sway: return -0.6
+        default: return 0
+        }
+    }
+
+    private var animation: Animation? {
         switch kind.motion {
         case .spin:
-            angle = (t * 7.0).truncatingRemainder(dividingBy: 360)
+            return .linear(duration: 10).repeatForever(autoreverses: false)
         case .sway:
-            angle = sin(t * 1.15 + phase) * 6.0
-            dy = CGFloat(sin(t * 1.15 + phase)) * -0.5
-            scale = 1 + CGFloat(sin(t * 1.15 + phase)) * 0.025
+            return .easeInOut(duration: 2.8).repeatForever(autoreverses: true)
         case .float:
-            dy = CGFloat(sin(t * 1.05 + phase)) * 1.4
-            scale = 1 + CGFloat(sin(t * 1.05 + phase)) * 0.03
+            return .easeInOut(duration: 3.4).repeatForever(autoreverses: true)
         case .pulse:
-            scale = 1 + CGFloat(sin(t * 1.4 + phase)) * 0.045
+            return .easeInOut(duration: 2.6).repeatForever(autoreverses: true)
         case .none:
-            break
+            return nil
         }
-        return JellyGlyph(symbol: symbol, color: color)
-            .frame(width: size, height: size)
-            .rotationEffect(.degrees(angle))
-            .scaleEffect(scale)
-            .offset(y: dy)
     }
 }

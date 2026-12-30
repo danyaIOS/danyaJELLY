@@ -16,6 +16,7 @@ struct InstallGuideSheet: View {
     let guide: InstallGuide
     @Environment(\.dismiss) private var dismiss
     @State private var openPosterBoardAfterDismiss = false
+    @State private var respringAfterDismiss = false
 
     var body: some View {
         ZStack {
@@ -40,6 +41,14 @@ struct InstallGuideSheet: View {
         }
         .jellySheetSmallDetent(height: guide.justInstalled ? 560 : 420)
         .onDisappear {
+            if respringAfterDismiss {
+                respringAfterDismiss = false
+                openPosterBoardAfterDismiss = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    ScreenRefresh.shared.trigger()
+                }
+                return
+            }
             // PosterBoard reads descriptors only when its process starts.
             // Opening it and closing it from the app switcher makes the
             // gallery re-read the packs without any reboot.
@@ -52,8 +61,9 @@ struct InstallGuideSheet: View {
         .preferredColorScheme(.dark)
     }
 
-    private func dismissGuide(openPosterBoard: Bool) {
+    private func dismissGuide(openPosterBoard: Bool = false, respring: Bool = false) {
         openPosterBoardAfterDismiss = openPosterBoard
+        respringAfterDismiss = respring
         dismiss()
     }
 
@@ -177,19 +187,33 @@ struct InstallGuideSheet: View {
     }
 
     private var footer: some View {
-        Button {
-            dismissGuide(openPosterBoard: guide.justInstalled)
-        } label: {
-            Text(loc.t(guide.justInstalled ? "wallpaper_open_posterboard" : "common_done"))
-                .font(.system(size: 15.5, weight: .semibold, design: .rounded))
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(JellyPalette.buttonGradient, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+        VStack(spacing: 8) {
+            Button {
+                dismissGuide(openPosterBoard: guide.justInstalled)
+            } label: {
+                Text(loc.t(guide.justInstalled ? "wallpaper_open_posterboard" : "common_done"))
+                    .font(.system(size: 15.5, weight: .semibold, design: .rounded))
+                    .foregroundColor(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(JellyPalette.buttonGradient, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+            }
+            .buttonStyle(JellyPressableStyle(scale: 0.97))
+            if guide.justInstalled {
+                Button {
+                    dismissGuide(respring: true)
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "arrow.clockwise")
+                        Text(loc.t("wallpaper_respring"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellySecondaryButtonStyle())
+            }
         }
-        .buttonStyle(JellyPressableStyle(scale: 0.97))
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 10)

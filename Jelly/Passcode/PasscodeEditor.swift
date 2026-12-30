@@ -250,6 +250,41 @@ enum PasscodeThemeRenderer {
         return result
     }
 
+    /// Rebuilds the full keypad-aspect artwork from a theme's key images so a
+    /// catalog theme can be loaded into the draft editor for cropping/re-slicing.
+    static func composeCanvas(keys: [String: UIImage]) -> UIImage? {
+        guard !keys.isEmpty else { return nil }
+        let size = CGSize(width: keySize.width * 3, height: keySize.height * 4)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            for digit in ["1", "2", "3", "4", "5", "6", "7", "8", "9"] {
+                guard let image = keys[digit] else { continue }
+                let position = gridPosition(for: digit)
+                let rect = CGRect(
+                    x: CGFloat(position.col) * keySize.width,
+                    y: CGFloat(position.row) * keySize.height,
+                    width: keySize.width,
+                    height: keySize.height
+                )
+                drawFill(image, in: rect)
+            }
+            if let zero = keys["0"] {
+                if zero.size.height > 0, zero.size.width > zero.size.height * 1.8 {
+                    drawFill(zero, in: CGRect(x: 0, y: keySize.height * 3, width: size.width, height: keySize.height))
+                } else {
+                    drawFill(zero, in: CGRect(
+                        x: keySize.width,
+                        y: keySize.height * 3,
+                        width: keySize.width,
+                        height: keySize.height
+                    ))
+                }
+            }
+        }
+    }
+
     /// Preview picture for the library tile: a small keypad with the theme.
     /// Sliced themes are tiled edge to edge like TelephonyUI draws them, so a
     /// photo theme stays one whole picture instead of being cut into circles.

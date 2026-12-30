@@ -25,7 +25,7 @@ struct PasscodeHubView: View {
 
     @State private var draftImage: UIImage?
     @State private var draftPreviewImage: UIImage?
-    @State private var draftSliced = true
+    @State private var draftSliced = false
     @State private var draftZoom: CGFloat = 1
     @State private var draftOffset: CGSize = .zero
     @State private var draftName = ""
@@ -532,6 +532,25 @@ struct PasscodeHubView: View {
                         setDraftMode(sliced: false)
                     }
                 }
+            } else if let theme = passcode.selectedTheme,
+                      passcode.backgroundImage(for: theme) != nil || !passcode.selectedKeys.isEmpty {
+                Button {
+                    beginEditingSelectedTheme(theme)
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(loc.t("passcode_edit_theme"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .jellyGlass(cornerRadius: 16, tint: Color.white.opacity(0.05), interactive: true)
+                }
+                .buttonStyle(JellyPressableStyle(scale: 0.97))
+                .accessibilityLabel(loc.t("passcode_edit_theme"))
             }
         }
         .frame(maxWidth: 270)
@@ -647,6 +666,8 @@ struct PasscodeHubView: View {
         loadingPhoto = false
         guard let image else { return }
         setDraftImage(PasscodeImageTools.prepare(image))
+        draftSliced = false
+        draftName = ""
         draftZoom = 1
         draftOffset = .zero
         removingBackground = false
@@ -662,11 +683,34 @@ struct PasscodeHubView: View {
     private func clearDraft() {
         setDraftImage(nil)
         draftName = ""
-        draftSliced = true
+        draftSliced = false
         draftZoom = 1
         draftOffset = .zero
         removingBackground = false
         loadingPhoto = false
+    }
+
+    /// Loads the selected theme's artwork into the editor so a catalog or
+    /// saved theme can be cropped, re-sliced and applied/saved as a custom one.
+    private func beginEditingSelectedTheme(_ theme: PasscodeTheme) {
+        let source: UIImage?
+        if let background = passcode.backgroundImage(for: theme) {
+            source = background
+        } else {
+            source = PasscodeThemeRenderer.composeCanvas(keys: passcode.selectedKeys)
+        }
+        guard let source else {
+            JellyHaptics.warning()
+            passcode.alert = StoreAlert(titleKey: "passcode_editor_no_image", messageKey: nil, detail: nil)
+            return
+        }
+        JellyHaptics.soft()
+        setDraftImage(PasscodeImageTools.prepare(source))
+        draftName = theme.name
+        draftSliced = theme.backgroundFile != nil ? (theme.slicedKeys ?? true) : true
+        draftZoom = 1
+        draftOffset = .zero
+        removingBackground = false
     }
 
     private func setDraftMode(sliced: Bool) {
@@ -1033,15 +1077,6 @@ private struct PasscodeKeypadPreview: View {
                     let cardSize = CGSize(width: w, height: h)
                     ZStack {
                         previewBackground(w: w, h: h)
-                        if let bottomRow = bottomRowImage {
-                            Image(uiImage: bottomRow)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: w, height: cellH)
-                                .clipped()
-                                .frame(maxHeight: .infinity, alignment: .bottom)
-                                .allowsHitTesting(false)
-                        }
                         VStack(spacing: 0) {
                             ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
                                 HStack(spacing: 0) {
@@ -1137,6 +1172,7 @@ private struct PasscodeKeypadPreview: View {
             // system keypad, so the release action stays silent.
         } label: {
             keyVisual(digit, side: side, cardSize: cardSize)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PasscodeLiquidKeyStyle())
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1180,17 +1216,24 @@ private struct PasscodeKeypadPreview: View {
         case .themeKeys(let keys):
             // Theme keys are slices of one keypad-sized image (305×287 each);
             // the 0 row is a single wide strip. Tile them edge to edge so the
-            // picture stays whole, with the glass key faces drawn on top —
-            // exactly as TelephonyUI layers the buttons over the artwork.
+            // picture stays whole, layered OVER the glass key faces — exactly
+            // as TelephonyUI draws the artwork on top of the buttons. Pressing
+            // any key still sinks the tile, lights it up and clicks.
             ZStack {
-                if !(digit == "0" && bottomRowImage != nil), let image = keys[digit] {
+                themeKeyFace(side: side)
+                if digit == "0", let bottomRow = bottomRowImage {
+                    Image(uiImage: bottomRow)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: cardSize.width, height: cellSize.height)
+                        .clipped()
+                } else if let image = keys[digit] {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: cellSize.width, height: cellSize.height)
                         .clipped()
                 }
-                themeKeyFace(side: side)
             }
             .frame(width: cellSize.width, height: cellSize.height)
         }

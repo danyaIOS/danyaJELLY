@@ -364,17 +364,6 @@ struct PasscodeHubView: View {
             ) {
                 removeDraftBackground()
             }
-            passcodeTile(
-                icon: draftSliced ? "circle.grid.3x3.fill" : "photo.fill",
-                colors: JellyAccent.pair(.indigo),
-                title: loc.t("passcode_editor_mode_title"),
-                subtitle: loc.f(
-                    "passcode_tile_mode_sub_fmt",
-                    loc.t(draftSliced ? "passcode_editor_mode_circles" : "passcode_editor_mode_full")
-                )
-            ) {
-                toggleDraftMode()
-            }
             if let theme = passcode.selectedTheme {
                 passcodeTile(
                     icon: "square.and.arrow.up",
@@ -504,13 +493,14 @@ struct PasscodeHubView: View {
         } else {
             style = .translucent
         }
-        return PasscodeKeypadPreview(
-            style: style,
-            backgroundImage: background,
-            editable: draftImage != nil && draftSliced,
-            zoom: $draftZoom,
-            offset: $draftOffset
-        )
+        return VStack(spacing: 10) {
+            PasscodeKeypadPreview(
+                style: style,
+                backgroundImage: background,
+                editable: draftImage != nil && draftSliced,
+                zoom: $draftZoom,
+                offset: $draftOffset
+            )
             .overlay {
                 if removingBackground {
                     ZStack {
@@ -525,8 +515,57 @@ struct PasscodeHubView: View {
                     }
                 }
             }
-            .frame(maxWidth: 270)
-            .frame(maxWidth: .infinity)
+            if draftImage != nil {
+                HStack(spacing: 8) {
+                    draftModeButton(
+                        icon: "circle.grid.3x3.fill",
+                        title: loc.t("passcode_mode_slice"),
+                        selected: draftSliced
+                    ) {
+                        setDraftMode(sliced: true)
+                    }
+                    draftModeButton(
+                        icon: "photo.fill",
+                        title: loc.t("passcode_mode_whole"),
+                        selected: !draftSliced
+                    ) {
+                        setDraftMode(sliced: false)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: 270)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func draftModeButton(
+        icon: String,
+        title: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundColor(selected ? .white : .white.opacity(0.72))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .jellyGlass(cornerRadius: 16, tint: selected ? Color.white.opacity(0.10) : Color.white.opacity(0.03), interactive: true)
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.white.opacity(selected ? 0.45 : 0.12), lineWidth: selected ? 1.4 : 1)
+            )
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.96))
     }
 
     // MARK: - Actions
@@ -630,17 +669,20 @@ struct PasscodeHubView: View {
         loadingPhoto = false
     }
 
-    private func toggleDraftMode() {
+    private func setDraftMode(sliced: Bool) {
+        guard draftImage != nil, draftSliced != sliced else { return }
         JellyHaptics.selection()
-        if draftSliced {
+        if !sliced {
             if let rendered = renderedDraftImage() {
                 setDraftImage(rendered)
             }
             draftZoom = 1
             draftOffset = .zero
-            draftSliced = false
-        } else {
-            draftSliced = true
+        }
+        draftSliced = sliced
+        if sliced {
+            draftZoom = 1
+            draftOffset = .zero
         }
     }
 
@@ -991,6 +1033,15 @@ private struct PasscodeKeypadPreview: View {
                     let cardSize = CGSize(width: w, height: h)
                     ZStack {
                         previewBackground(w: w, h: h)
+                        if let bottomRow = bottomRowImage {
+                            Image(uiImage: bottomRow)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: w, height: cellH)
+                                .clipped()
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .allowsHitTesting(false)
+                        }
                         VStack(spacing: 0) {
                             ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
                                 HStack(spacing: 0) {
@@ -1127,21 +1178,69 @@ private struct PasscodeKeypadPreview: View {
                     .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
             )
         case .themeKeys(let keys):
-            // Theme keys are slices of one keypad-sized image (305×287 each):
-            // tile them edge to edge so the picture stays whole, exactly as
-            // TelephonyUI lays them out on the phone.
+            // Theme keys are slices of one keypad-sized image (305×287 each);
+            // the 0 row is a single wide strip. Tile them edge to edge so the
+            // picture stays whole, with the glass key faces drawn on top —
+            // exactly as TelephonyUI layers the buttons over the artwork.
             ZStack {
-                if let image = keys[digit] {
+                if !(digit == "0" && bottomRowImage != nil), let image = keys[digit] {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: cellSize.width, height: cellSize.height)
                         .clipped()
-                } else {
-                    glassCircle(side: side)
                 }
+                themeKeyFace(side: side)
             }
             .frame(width: cellSize.width, height: cellSize.height)
+        }
+    }
+
+    /// The wide bottom-row artwork (all three columns in one image), when the
+    /// selected theme ships one.
+    private var bottomRowImage: UIImage? {
+        guard case .themeKeys(let keys) = style,
+              let zero = keys["0"],
+              zero.size.height > 0,
+              zero.size.width > zero.size.height * 1.8 else { return nil }
+        return zero
+    }
+
+    /// Faint liquid-glass button face over photo-based theme artwork.
+    @ViewBuilder
+    private func themeKeyFace(side: CGFloat) -> some View {
+        if #available(iOS 26.0, *) {
+            Circle()
+                .fill(Color.white.opacity(0.012))
+                .frame(width: side, height: side)
+                .glassEffect(.regular.tint(Color.white.opacity(0.03)), in: Circle())
+        } else {
+            ZStack {
+                Circle().fill(Color.white.opacity(0.05))
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color.white.opacity(0.18), Color.clear],
+                            center: .topLeading,
+                            startRadius: 0,
+                            endRadius: max(side * 0.5, 1)
+                        )
+                    )
+                Circle()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.42),
+                                Color.white.opacity(0.08),
+                                Color.white.opacity(0.20)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .frame(width: side, height: side)
         }
     }
 

@@ -267,9 +267,9 @@ enum PasscodeThemeRenderer {
             if sliced {
                 let cellW = size.width / 3
                 let cellH = size.height / 4
-                for digit in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] {
+                for digit in ["1", "2", "3", "4", "5", "6", "7", "8", "9"] {
                     guard let data = keys[digit],
-                          let image = PasscodeImageTools.previewKeyImage(data: data, digit: digit) else { continue }
+                          let image = UIImage(data: data) else { continue }
                     let position = gridPosition(for: digit)
                     let rect = CGRect(
                         x: CGFloat(position.col) * cellW,
@@ -278,6 +278,14 @@ enum PasscodeThemeRenderer {
                         height: cellH
                     )
                     drawFill(image, in: rect)
+                }
+                if let zeroData = keys["0"], let zero = UIImage(data: zeroData) {
+                    if zero.size.height > 0, zero.size.width > zero.size.height * 1.8 {
+                        // The 0 row is one wide strip spanning all three columns.
+                        drawFill(zero, in: CGRect(x: 0, y: 3 * cellH, width: size.width, height: cellH))
+                    } else {
+                        drawFill(zero, in: CGRect(x: cellW, y: 3 * cellH, width: cellW, height: cellH))
+                    }
                 }
             } else {
                 let keySide: CGFloat = 84

@@ -22,7 +22,6 @@ struct HomeView: View {
     @State private var showWallet = false
     @State private var showTrash = false
     @State private var trashCount = 0
-    @State private var comingSoon: ComingSoonItem?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -37,12 +36,10 @@ struct HomeView: View {
                     .modifier(StaggeredEntrance(index: 3, active: entered))
                 wallpapersSection
                     .modifier(StaggeredEntrance(index: 4, active: entered))
-                resolutionSection
-                    .modifier(StaggeredEntrance(index: 5, active: entered))
                 walletSection
-                    .modifier(StaggeredEntrance(index: 6, active: entered))
+                    .modifier(StaggeredEntrance(index: 5, active: entered))
                 trashSection
-                    .modifier(StaggeredEntrance(index: 7, active: entered))
+                    .modifier(StaggeredEntrance(index: 6, active: entered))
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -97,11 +94,6 @@ struct HomeView: View {
             RecentlyDeletedView(onClose: { showTrash = false })
                 .environmentObject(loc)
                 .environmentObject(store)
-        }
-        .sheet(item: $comingSoon) { item in
-            ComingSoonSheet(item: item)
-                .environmentObject(loc)
-                .jellySheetSmallDetent(height: 330)
         }
     }
 
@@ -177,19 +169,6 @@ struct HomeView: View {
                 subtitle: loc.t("home_wallpapers_sub")
             ) {
                 showWallpapers = true
-            }
-        }
-    }
-
-    private var resolutionSection: some View {
-        section(icon: "arrow.up.left.and.arrow.down.right", titleKey: "home_resolution_section") {
-            ToolRowCard(
-                icon: "arrow.up.left.and.arrow.down.right",
-                colors: JellyAccent.pair(.teal),
-                title: loc.t("home_resolution_title"),
-                subtitle: loc.t("home_resolution_sub")
-            ) {
-                presentComingSoon(titleKey: "home_resolution_title", icon: "arrow.up.left.and.arrow.down.right", colors: JellyAccent.pair(.teal))
             }
         }
     }
@@ -272,10 +251,6 @@ struct HomeView: View {
         case .working, .active, .failed:
             showEngine = true
         }
-    }
-
-    private func presentComingSoon(titleKey: String, icon: String, colors: [Color]) {
-        comingSoon = ComingSoonItem(title: loc.t(titleKey), icon: icon, colors: colors)
     }
 }
 

@@ -615,9 +615,10 @@ final class PasscodeStore: ObservableObject {
         guard let theme = selectedTheme, !theme.keyFiles.isEmpty else { return }
         var result: [String: UIImage] = [:]
         for (digit, file) in theme.keyFiles {
-            if let image = images.image(named: file, in: directory(for: theme)),
-               let preview = PasscodeImageTools.previewKeyImage(image, digit: digit) {
-                result[digit] = preview
+            if let image = images.image(named: file, in: directory(for: theme)) {
+                // Keep the raw key art: the bottom row ("0") is one wide image
+                // that tiles across the whole row, the rest are 305×287 slices.
+                result[digit] = image
             }
         }
         selectedKeys = result

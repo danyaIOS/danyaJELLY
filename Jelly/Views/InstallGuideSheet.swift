@@ -180,7 +180,7 @@ struct InstallGuideSheet: View {
         Button {
             dismissGuide(openPosterBoard: guide.justInstalled)
         } label: {
-            Text(loc.t("wallpaper_guide_done"))
+            Text(loc.t(guide.justInstalled ? "wallpaper_open_posterboard" : "common_done"))
                 .font(.system(size: 15.5, weight: .semibold, design: .rounded))
                 .foregroundColor(.black)
                 .frame(maxWidth: .infinity)

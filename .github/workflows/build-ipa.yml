@@ -55,6 +55,8 @@ jobs:
             build
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Jelly.app Payload/
+          codesign --force --sign - --entitlements Jelly.entitlements Payload/Jelly.app
+          codesign --verify --deep --strict Payload/Jelly.app
           zip -qr Jelly.ipa Payload
           ls -lh Jelly.ipa
 

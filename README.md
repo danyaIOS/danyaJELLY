@@ -21,10 +21,13 @@ xcodebuild -project Jelly.xcodeproj -scheme Jelly -configuration Release \
 
 mkdir -p Payload
 cp -R build/Build/Products/Release-iphoneos/Jelly.app Payload/
+codesign --force --deep --sign - --entitlements Jelly.entitlements Payload/Jelly.app
 zip -qr Jelly.ipa Payload
 ```
 
-Готовый IPA также собирается GitHub Actions и публикуется в разделе **Releases** (`v1.0.0`, файл `Jelly.ipa`). Установка — сайдлоадом (SideStore, AltStore, ESign, Sideloadly и т. п.).
+Готовый IPA также собирается GitHub Actions и публикуется в разделе **Releases** (`v1.0.0`, файл `Jelly.ipa`). Установка — сайдлоадом (SideStore, AltStore, ESign, Sideloadly, TrollStore и т. п.).
+
+Для движка hotd0g подпись должна содержать `application-identifier`, совпадающий с bundle id приложения. IPA уже подписан ad-hoc с `Jelly.entitlements` (для TrollStore), а SideStore/AltStore/Sideloadly создают подходящую подпись сами. В ESign/Feather/Signulous при подписи сертификатом нужно указать Bundle ID равным App ID из сертификата (в Signulous — включить **Match provisioning identifier**); приложение само покажет App ID и подсказку, если подпись не совпала.
 
 ## Структура
 

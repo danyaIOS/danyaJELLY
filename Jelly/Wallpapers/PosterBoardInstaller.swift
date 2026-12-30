@@ -59,6 +59,7 @@ enum PosterBoardInstaller {
         pack: WallpaperPack,
         vaultRoot: URL,
         knownIDs: [String] = [],
+        replacingIDs: [String] = [],
         engine: Hotd0gCore
     ) throws -> PosterInstallReport {
         let fm = FileManager.default
@@ -95,46 +96,46 @@ enum PosterBoardInstaller {
 
         var writtenIDs: [String] = []
         var usedExt: String?
+        let collectionTargets = collectionsTargetProviders(engine: engine, extensionsRoot: extensionsRoot)
+        if !replacingIDs.isEmpty {
+            removeDescriptors(ids: replacingIDs, engine: engine, extensionsRoot: extensionsRoot)
+        }
         for group in groups {
             let isCollections = group.ext == collectionsLegacy || group.ext == collectionsModern
-            let targetExt = isCollections
-                ? collectionsTarget(engine: engine, extensionsRoot: extensionsRoot, knownIDs: knownIDs)
-                : group.ext
+            let targetExts: [String] = isCollections ? collectionTargets : [group.ext]
             for descriptor in group.folders {
-                let name = stableDescriptorName(for: descriptor)
+                let nonCollectionName = isCollections ? "" : stableDescriptorName(for: descriptor)
+                let collectionNames = isCollections
+                    ? targetExts.map { stableDescriptorName(for: descriptor, salt: $0) }
+                    : []
                 if isCollections {
                     normalizeCollectionsDescriptor(in: descriptor)
                 }
-                if targetExt != mercuryExt {
+                let primaryExt = targetExts.first ?? group.ext
+                if primaryExt != mercuryExt {
                     randomizeIdentifier(in: descriptor)
                 }
-                let descriptorsDirectory = extensionsRoot
-                    .appendingPathComponent(targetExt, isDirectory: true)
-                    .appendingPathComponent("descriptors", isDirectory: true)
-                let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
-                try engine.createDirectory(descriptorsDirectory.path)
-                if engine.itemExists(destination.path) {
-                    try? engine.removeItem(destination.path)
-                }
-                try writeTree(from: descriptor, to: destination, engine: engine)
-                let writtenFiles = (try? engine.listDirectory(destination.path)) ?? []
-                guard !writtenFiles.isEmpty else {
-                    throw PosterInstallError.archive("The descriptor was not written to PosterBoard")
-                }
-                writtenIDs.append(name)
-                usedExt = targetExt
-                if isCollections {
-                    // PosterBoard must see only one copy of a descriptor: the same
-                    // UUID in both Collections providers makes it trap while it
-                    // loads its store (Samae, GPL-3.0).
-                    removeCopies(of: [name], keeping: targetExt, engine: engine, extensionsRoot: extensionsRoot)
+                for (index, targetExt) in targetExts.enumerated() {
+                    let name = isCollections ? collectionNames[index] : nonCollectionName
+                    let descriptorsDirectory = extensionsRoot
+                        .appendingPathComponent(targetExt, isDirectory: true)
+                        .appendingPathComponent("descriptors", isDirectory: true)
+                    let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
+                    try engine.createDirectory(descriptorsDirectory.path)
+                    if engine.itemExists(destination.path) {
+                        try? engine.removeItem(destination.path)
+                    }
+                    try writeTree(from: descriptor, to: destination, engine: engine)
+                    let writtenFiles = (try? engine.listDirectory(destination.path)) ?? []
+                    guard !writtenFiles.isEmpty else {
+                        throw PosterInstallError.archive("The descriptor was not written to PosterBoard")
+                    }
+                    writtenIDs.append(name)
+                    if usedExt == nil {
+                        usedExt = targetExt
+                    }
                 }
             }
-        }
-        if let usedExt, usedExt.localizedCaseInsensitiveContains("CollectionsPoster") {
-            // Drop duplicate copies left behind by earlier installs that wrote
-            // into both Collections providers.
-            removeCopies(of: knownIDs, keeping: usedExt, engine: engine, extensionsRoot: extensionsRoot)
         }
         if !writtenIDs.isEmpty {
             // Clear the stale gallery list and write the PosterBoard refresh
@@ -304,6 +305,55 @@ enum PosterBoardInstaller {
         return defaultStoreVersion
     }
 
+    /// The Collections providers present on the device. Every existing provider
+    /// receives the descriptor (each with its own descriptor UUID) so the pack
+    /// shows up whichever provider PosterBoard reads on this iOS version.
+    private static func collectionsTargetProviders(engine: Hotd0gCore, extensionsRoot: URL) -> [String] {
+        var providers = collectionsProviders(engine: engine, extensionsRoot: extensionsRoot)
+        if providers.isEmpty {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            let modernOS = os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4)
+            let target = modernOS ? collectionsModern : collectionsLegacy
+            providers = [target]
+        }
+        let preferred: String
+        if let legacy = providers.first(where: { $0.caseInsensitiveCompare(collectionsLegacy) == .orderedSame }),
+           hasProviderInfo(engine: engine, dir: extensionsRoot.appendingPathComponent(legacy, isDirectory: true)) {
+            preferred = legacy
+        } else if let modern = providers.first(where: { $0.caseInsensitiveCompare(collectionsModern) == .orderedSame }) {
+            preferred = modern
+        } else {
+            preferred = providers[0]
+        }
+        for provider in providers {
+            ensureProviderInfo(engine: engine, extensionsRoot: extensionsRoot, target: provider)
+        }
+        var ordered = [preferred]
+        for provider in providers where provider.caseInsensitiveCompare(preferred) != .orderedSame {
+            ordered.append(provider)
+        }
+        return ordered
+    }
+
+    /// Removes this pack's descriptors from every provider before a reinstall,
+    /// so changing provider targets or names never leaves an old copy behind.
+    private static func removeDescriptors(ids: [String], engine: Hotd0gCore, extensionsRoot: URL) {
+        let unique = Set(ids.filter { !$0.isEmpty }.map { $0.uppercased() })
+        guard !unique.isEmpty else { return }
+        let providers = (try? engine.listDirectory(extensionsRoot.path)) ?? []
+        for provider in providers {
+            let descriptors = extensionsRoot
+                .appendingPathComponent(provider, isDirectory: true)
+                .appendingPathComponent("descriptors", isDirectory: true)
+            _ = try? engine.ensureAccess(to: descriptors.path, writable: true)
+            guard engine.isDirectory(descriptors.path) else { continue }
+            let names = (try? engine.listDirectory(descriptors.path)) ?? []
+            for name in names where unique.contains(name.uppercased()) {
+                try? engine.removeItem(descriptors.appendingPathComponent(name).path)
+            }
+        }
+    }
+
     // MARK: - Provider selection
 
     private static func collectionsProviders(engine: Hotd0gCore, extensionsRoot: URL) -> [String] {
@@ -463,8 +513,12 @@ enum PosterBoardInstaller {
 
     /// Stable UUID-shaped folder name derived from the descriptor contents,
     /// so re-installing the same pack replaces its descriptor instead of adding a copy.
-    private static func stableDescriptorName(for folder: URL) -> String {
+    /// An optional salt gives each Collections provider its own UUID.
+    private static func stableDescriptorName(for folder: URL, salt: String = "") -> String {
         var hasher = SHA256()
+        if !salt.isEmpty {
+            hasher.update(data: Data(salt.utf8))
+        }
         let fm = FileManager.default
         let base = folder.path
         var files: [(rel: String, url: URL)] = []
@@ -519,7 +573,7 @@ enum PosterBoardInstaller {
             } else if name == "com.apple.posterkit.provider.contents.userInfo" {
                 setPlistValue(key: "wallpaperRepresentingIdentifier", value: newID, at: file, onlyIfPresent: true)
             } else if name.hasSuffix("Wallpaper.plist") {
-                setPlistValue(key: "identifier", value: String(newID), at: file, onlyIfPresent: false)
+                setWallpaperIdentifier(newID, at: file)
             }
         }
     }
@@ -529,6 +583,10 @@ enum PosterBoardInstaller {
     /// wildcard logical screen class.
     private static func normalizeCollectionsDescriptor(in root: URL) {
         let fm = FileManager.default
+        let roleURL = root.appendingPathComponent("com.apple.posterkit.role.identifier")
+        if !fm.fileExists(atPath: roleURL.path) {
+            try? Data("PRPosterRoleLockScreen".utf8).write(to: roleURL)
+        }
         guard let walker = fm.enumerator(
             at: root,
             includingPropertiesForKeys: [.isRegularFileKey],
@@ -578,6 +636,22 @@ enum PosterBoardInstaller {
                 try? output.write(to: file)
             }
         }
+    }
+
+    /// Keeps the identifier's original plist type: packs and native wallpapers
+    /// use either a string ("7365") or a number for the same key.
+    private static func setWallpaperIdentifier(_ newID: Int, at file: URL) {
+        let fm = FileManager.default
+        guard let data = fm.contents(atPath: file.path),
+              var plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any]
+        else { return }
+        if plist["identifier"] is String {
+            plist["identifier"] = String(newID)
+        } else {
+            plist["identifier"] = newID
+        }
+        guard let output = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) else { return }
+        try? output.write(to: file)
     }
 
     private static func setPlistValue(key: String, value: Any, at file: URL, onlyIfPresent: Bool) {

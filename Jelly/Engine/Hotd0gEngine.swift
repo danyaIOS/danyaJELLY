@@ -298,43 +298,46 @@ final class Hotd0gCore: @unchecked Sendable {
         return (true, url.lastPathComponent)
     }
 
-    /// Builds a carrier from the app's own Documents bookmark with a placeholder
+    /// Builds a carrier from the app's own bookmark with a placeholder
     /// FileProvider identifier. iOS 18+ sometimes attaches no FileProvider
-    /// identifier to the app's own file; siriactionsd accepts the forged
+    /// identifier to the app's own files; siriactionsd accepts the forged
     /// placeholder identifier anyway. The caller only keeps it when a real
     /// folder grant succeeds.
     private func preparePlaceholderCarrierLocked() -> Bool {
-        let docs = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
+        let home = NSHomeDirectory()
+        let docs = (home as NSString).appendingPathComponent("Documents")
         _ = prepareCarrierMarker()
-        var base: Data?
-        for options in [[], URL.BookmarkCreationOptions.minimalBookmark] {
-            if let data = try? URL(fileURLWithPath: docs).bookmarkData(
-                options: options,
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            ) {
-                base = data
-                break
+        let candidates = [docs, home]
+        let placeholderFPID = "fp:/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=/com.apple.FileProvider.LocalStorage//fid=2"
+        for path in candidates {
+            var base: Data?
+            for options in [[], URL.BookmarkCreationOptions.minimalBookmark] {
+                if let data = try? URL(fileURLWithPath: path).bookmarkData(
+                    options: options,
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                ) {
+                    base = data
+                    break
+                }
             }
+            guard let base,
+                  let forged = hd_bookmark_set_fpid(base, placeholderFPID) else { continue }
+            hd_set_carrier(forged)
+            let status = dictionary(hd_carrier_status())
+            guard flag(status, "hasFpid") else {
+                hd_set_carrier(nil)
+                continue
+            }
+            placeholderCarrierActive = true
+            carrierPrepared = true
+            carrierAvailable = true
+            setCarrierLabelLocked(nil)
+            note("placeholder carrier prepared from \(path)")
+            return true
         }
-        guard let base,
-              let forged = hd_bookmark_set_fpid(base, "fp:/jelly/com.apple.FileProvider.LocalStorage//") else {
-            note("placeholder carrier: could not forge the bookmark")
-            return false
-        }
-        hd_set_carrier(forged)
-        let status = dictionary(hd_carrier_status())
-        guard flag(status, "hasFpid") else {
-            hd_set_carrier(nil)
-            note("placeholder carrier: no FileProvider identifier")
-            return false
-        }
-        placeholderCarrierActive = true
-        carrierPrepared = true
-        carrierAvailable = true
-        setCarrierLabelLocked(nil)
-        note("placeholder carrier prepared")
-        return true
+        note("placeholder carrier: could not forge the bookmark")
+        return false
     }
 
     // MARK: - Connection & grants
@@ -671,9 +674,14 @@ final class Hotd0gCore: @unchecked Sendable {
         guard !placeholderCarrierActive, let failure else { return false }
         if case .missingCarrier = failure { return true }
         let lower = failure.localizedDescription.lowercased()
-        return lower.contains("carrier")
-            || lower.contains("fpid")
-            || lower.contains("fileprovider")
+        if lower.contains("4097")
+            || lower.contains("interrupted")
+            || lower.contains("no reply")
+            || lower.contains("timed out")
+            || lower.contains("not responding") {
+            return false
+        }
+        return true
     }
 }
 
@@ -759,26 +767,6 @@ final class Hotd0gEngine: ObservableObject {
         Task {
             let outcome = await Task.detached(priority: .userInitiated) { core.activate() }.value
             self.apply(outcome)
-        }
-    }
-
-    /// Starts the engine by itself when the app opens, so it is ready from the
-    /// first launch without tapping «Запустить эксплойт».
-    func startOnLaunch() {
-        guard phase == .idle, isSupported, !isSimulator else { return }
-        activate()
-    }
-
-    /// Retries a failed Siri/Shortcuts connection when the user comes back from
-    /// Settings after enabling Siri & Search for Jelly.
-    func handleForeground() {
-        switch phase {
-        case .idle:
-            startOnLaunch()
-        case .failed(let code) where code == "siri":
-            activate()
-        default:
-            break
         }
     }
 

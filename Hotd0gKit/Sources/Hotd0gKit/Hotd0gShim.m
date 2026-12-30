@@ -530,7 +530,11 @@ static NSData *RebuildWithKey(NSData *source, uint32_t key, NSData *newRecord,
             if (error) *error = @"primary TOC is full";
             return nil;
         }
-        [primary addObject:@[@(key), @(UINT32_MAX)]];
+        // Real bookmarks keep TOC keys in ascending order; insert the new
+        // FileProvider identifier where it belongs.
+        NSUInteger at = 0;
+        while (at < primary.count && [primary[at][0] unsignedIntValue] < key) at++;
+        [primary insertObject:@[@(key), @(UINT32_MAX)] atIndex:at];
     }
 
     NSMutableData *body = [NSMutableData data];

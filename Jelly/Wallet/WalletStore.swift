@@ -22,11 +22,6 @@ struct WalletCard: Identifiable {
     var backupCount: Int
 }
 
-struct WalletGuide: Identifiable {
-    let id = UUID()
-    let cardName: String
-}
-
 enum WalletCardScanner {
     static func scan(core: Hotd0gCore) -> [WalletCard] {
         let root = WalletInstaller.cardsRoot
@@ -162,7 +157,6 @@ final class WalletStore: ObservableObject {
     @Published var isLoading = false
     @Published var applying = false
     @Published var alert: StoreAlert?
-    @Published var guide: WalletGuide?
 
     func reload(engine: Hotd0gEngine, showAlert: Bool = false) {
         guard !isLoading else { return }
@@ -218,7 +212,6 @@ final class WalletStore: ObservableObject {
                 cards[index].isCustomized = backup.customized
                 cards[index].backupCount = backup.count
             }
-            guide = WalletGuide(cardName: card.name)
             return true
         case .failure(let error):
             JellyHaptics.error()
@@ -251,7 +244,6 @@ final class WalletStore: ObservableObject {
                 WalletCardScanner.scan(core: core)
             }.value
             cards = scanned
-            alert = StoreAlert(titleKey: "wallet_restored", messageKey: "wallet_restored_message", detail: nil)
             return true
         case .failure(let error):
             JellyHaptics.error()

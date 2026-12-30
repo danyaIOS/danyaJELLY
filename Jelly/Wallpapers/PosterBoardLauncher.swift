@@ -13,9 +13,13 @@ import ObjectiveC.runtime
 import UIKit
 
 enum PosterBoardLauncher {
-    static func openPosterBoard() {
-        let cls = objc_getClass("LSApplicationWorkspace") as? NSObject
-        let workspace = cls?.perform(Selector(("defaultWorkspace")))?.takeUnretainedValue()
-        _ = workspace?.perform(Selector(("openApplicationWithBundleID:")), with: "com.apple.PosterBoard")
+    @discardableResult
+    static func openPosterBoard() -> Bool {
+        _ = dlopen("/System/Library/PrivateFrameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_NOW)
+        guard let workspaceClass = objc_getClass("LSApplicationWorkspace") as? NSObject else { return false }
+        let workspace = workspaceClass.perform(Selector(("defaultWorkspace")))?.takeUnretainedValue()
+        guard let workspace else { return false }
+        _ = workspace.perform(Selector(("openApplicationWithBundleID:")), with: "com.apple.PosterBoard")
+        return true
     }
 }

@@ -525,7 +525,7 @@ enum PosterBoardInstaller {
         if let walker = fm.enumerator(
             at: folder,
             includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: []
         ) {
             for case let file as URL in walker {
                 guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
@@ -561,7 +561,7 @@ enum PosterBoardInstaller {
         guard let walker = fm.enumerator(
             at: folder,
             includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: []
         ) else { return }
         for case let file as URL in walker {
             let name = file.lastPathComponent

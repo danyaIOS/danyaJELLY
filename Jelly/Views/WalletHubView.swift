@@ -116,10 +116,6 @@ struct WalletHubView: View {
             }
             Button(loc.t("common_cancel"), role: .cancel) {}
         }
-        .sheet(item: $store.guide) { guide in
-            WalletGuideSheet(guide: guide)
-                .environmentObject(loc)
-        }
         .sheet(isPresented: $showSaveDesign) {
             WalletSaveDesignSheet(
                 preview: saveDesignPreview,
@@ -1110,6 +1106,7 @@ struct WalletHubView: View {
             if applied {
                 editorImage = nil
                 go(.detail)
+                openWalletApp()
             }
         }
     }
@@ -1119,8 +1116,11 @@ struct WalletHubView: View {
         JellyHaptics.soft()
         restoringID = card.id
         Task {
-            _ = await store.restore(card: card, engine: engine)
+            let restored = await store.restore(card: card, engine: engine)
             restoringID = nil
+            if restored {
+                openWalletApp()
+            }
         }
     }
 
@@ -1199,72 +1199,9 @@ struct WalletHubView: View {
     }
 
     private var originalDesignTile: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Color.clear
-                .aspectRatio(WalletArtworkRenderer.cardAspect, contentMode: .fit)
-                .overlay {
-                    GeometryReader { geo in
-                        let w = geo.size.width
-                        let h = geo.size.height
-                        ZStack {
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.22, green: 0.24, blue: 0.30),
-                                    Color(red: 0.08, green: 0.09, blue: 0.12)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            Image(systemName: "creditcard.fill")
-                                .font(.system(size: 28, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.5))
-                            if applyingDesignID == "original" {
-                                Color.black.opacity(0.45)
-                                ProgressView().tint(.white)
-                            }
-                        }
-                        .frame(width: w, height: h)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                        )
-                        .overlay(alignment: .topLeading) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 8, weight: .bold))
-                                Text(loc.t("wallet_my_cards_builtin"))
-                                    .font(.system(size: 9.5, weight: .bold))
-                            }
-                            .foregroundColor(.white.opacity(0.9))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(Color.black.opacity(0.55), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-                            .padding(8)
-                        }
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    chooseDesign(.original)
-                }
-
-            Text(loc.t("wallet_my_cards_original"))
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(loc.t("wallet_my_cards_original_sub"))
-                .font(.system(size: 11, weight: .regular))
-                .foregroundColor(.white.opacity(0.5))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-    }
-
-    private func designTile(_ design: WalletSavedCard) -> some View {
-        ZStack(alignment: .topTrailing) {
+        Button {
+            chooseDesign(.original)
+        } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear
                     .aspectRatio(WalletArtworkRenderer.cardAspect, contentMode: .fit)
@@ -1273,19 +1210,18 @@ struct WalletHubView: View {
                             let w = geo.size.width
                             let h = geo.size.height
                             ZStack {
-                                Color(red: 0.08, green: 0.08, blue: 0.10)
-                                if let image = library.image(for: design) {
-                                    Image(uiImage: image)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: w, height: h)
-                                        .clipped()
-                                } else {
-                                    Image(systemName: "photo")
-                                        .font(.system(size: 22, weight: .semibold))
-                                        .foregroundColor(.white.opacity(0.28))
-                                }
-                                if applyingDesignID == design.id {
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.22, green: 0.24, blue: 0.30),
+                                        Color(red: 0.08, green: 0.09, blue: 0.12)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                Image(systemName: "creditcard.fill")
+                                    .font(.system(size: 28, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.5))
+                                if applyingDesignID == "original" {
                                     Color.black.opacity(0.45)
                                     ProgressView().tint(.white)
                                 }
@@ -1296,24 +1232,92 @@ struct WalletHubView: View {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                             )
+                            .overlay(alignment: .topLeading) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 8, weight: .bold))
+                                    Text(loc.t("wallet_my_cards_builtin"))
+                                        .font(.system(size: 9.5, weight: .bold))
+                                }
+                                .foregroundColor(.white.opacity(0.9))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(Color.black.opacity(0.55), in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                                .padding(8)
+                            }
                         }
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        chooseDesign(.saved(design))
-                    }
 
-                Text(design.name)
+                Text(loc.t("wallet_my_cards_original"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(design.createdAt.formatted(date: .abbreviated, time: .shortened))
+                Text(loc.t("wallet_my_cards_original_sub"))
                     .font(.system(size: 11, weight: .regular))
                     .foregroundColor(.white.opacity(0.5))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(JellyPressableStyle(scale: 0.98, hapticOnPress: false))
+    }
+
+    private func designTile(_ design: WalletSavedCard) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button {
+                chooseDesign(.saved(design))
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Color.clear
+                        .aspectRatio(WalletArtworkRenderer.cardAspect, contentMode: .fit)
+                        .overlay {
+                            GeometryReader { geo in
+                                let w = geo.size.width
+                                let h = geo.size.height
+                                ZStack {
+                                    Color(red: 0.08, green: 0.08, blue: 0.10)
+                                    if let image = library.image(for: design) {
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: w, height: h)
+                                            .clipped()
+                                    } else {
+                                        Image(systemName: "photo")
+                                            .font(.system(size: 22, weight: .semibold))
+                                            .foregroundColor(.white.opacity(0.28))
+                                    }
+                                    if applyingDesignID == design.id {
+                                        Color.black.opacity(0.45)
+                                        ProgressView().tint(.white)
+                                    }
+                                }
+                                .frame(width: w, height: h)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                )
+                            }
+                        }
+
+                    Text(design.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(design.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundColor(.white.opacity(0.5))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(JellyPressableStyle(scale: 0.98, hapticOnPress: false))
 
             Button {
                 deleteDesign(design)
@@ -1332,13 +1336,19 @@ struct WalletHubView: View {
     }
 
     private func openMyCards(fromDetail: Bool) {
-        guard !store.applying else { return }
         JellyHaptics.selection()
         myCardsFromDetail = fromDetail
         myCardsReturn = fromDetail ? .detail : .list
         library.reload()
         withAnimation(.easeInOut(duration: 0.22)) {
             screen = .myCards
+        }
+    }
+
+    private func openWalletApp() {
+        guard let url = URL(string: "shoebox://") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
     }
 
@@ -1377,6 +1387,7 @@ struct WalletHubView: View {
                 if ok {
                     selectedCardID = card.id
                     go(.detail)
+                    openWalletApp()
                 }
             }
         case .saved(let design):
@@ -1392,6 +1403,7 @@ struct WalletHubView: View {
                 if ok {
                     selectedCardID = card.id
                     go(.detail)
+                    openWalletApp()
                 }
             }
         }
@@ -1422,7 +1434,8 @@ struct WalletHubView: View {
                 WalletInstaller.readArtwork(cardID: cardID, core: core)
             }.value
             savingDesignLoading = false
-            guard let raw, let image = UIImage(data: raw),
+            let loadedImage = raw.flatMap { UIImage(data: $0) } ?? card.artwork
+            guard let image = loadedImage,
                   let png = WalletArtworkRenderer.renderPNG(image: image, zoom: 1, offset: .zero) else {
                 store.alert = StoreAlert(titleKey: "wallet_save_design_failed", messageKey: nil, detail: nil)
                 return

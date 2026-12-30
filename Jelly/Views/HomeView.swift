@@ -124,11 +124,12 @@ struct HomeView: View {
                 onOpenSettings()
             } label: {
                 Image(systemName: "gearshape.fill")
-                    .font(.system(size: 27, weight: .semibold))
+                    .font(.system(size: 26, weight: .semibold))
                     .foregroundColor(JellyPalette.lightGray)
                     .rotationEffect(.degrees(gearRotation))
-                    .shadow(color: Color.black.opacity(0.6), radius: 8, x: 0, y: 4)
+                    .shadow(color: Color.black.opacity(0.45), radius: 6, x: 0, y: 3)
                     .frame(width: 46, height: 46)
+                    .jellyGlassCircle(tint: Color.white.opacity(0.05), interactive: true)
                     .contentShape(Rectangle())
             }
             .buttonStyle(JellyPressableStyle(scale: 0.88, hapticOnPress: false))

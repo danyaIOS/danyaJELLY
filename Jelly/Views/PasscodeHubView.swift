@@ -265,8 +265,7 @@ struct PasscodeHubView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 40, height: 40)
-                    .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    .jellyGlassCircle(tint: Color.white.opacity(0.06), interactive: true)
             }
             .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("common_back"))
@@ -332,7 +331,7 @@ struct PasscodeHubView: View {
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 26, tint: JellyAccent.blue.opacity(0.10))
+            .jellyGlass(cornerRadius: 26, tint: JellyAccent.blue.opacity(0.10), interactive: true)
         }
         .buttonStyle(JellyPressableStyle(scale: 0.98))
     }
@@ -431,7 +430,7 @@ struct PasscodeHubView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 128, alignment: .leading)
-            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035))
+            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035), interactive: true)
         }
         .buttonStyle(JellyPressableStyle(scale: 0.975))
     }
@@ -462,7 +461,7 @@ struct PasscodeHubView: View {
                     .truncationMode(.tail)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .jellyGlassCapsule(tint: Color.white.opacity(0.04))
                     .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             }
             HStack(spacing: 5) {
@@ -475,7 +474,7 @@ struct PasscodeHubView: View {
             .foregroundColor(.white.opacity(0.75))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color.white.opacity(0.08), in: Capsule())
+            .jellyGlassCapsule(tint: Color.white.opacity(0.04))
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
             .layoutPriority(1)
         }
@@ -705,7 +704,7 @@ struct PasscodeHubView: View {
         let sliced = draftSliced
         let keys = PasscodeThemeRenderer.keyImages(from: source, sliced: sliced)
         guard !keys.isEmpty else { return false }
-        let preview = PasscodeThemeRenderer.previewImage(keys: keys)
+        let preview = PasscodeThemeRenderer.previewImage(keys: keys, sliced: sliced)
         // PNG keeps transparency after background removal; downscaled since
         // this copy is only used for the interactive preview background.
         let backgroundPreview = PasscodeImageTools.prepare(source, maxDimension: 900)
@@ -745,8 +744,7 @@ struct PasscodeHubView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundColor(.white)
                             .frame(width: 40, height: 40)
-                            .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                            .jellyGlassCircle(tint: Color.white.opacity(0.06), interactive: true)
                     }
                     .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
                     .accessibilityLabel(loc.t("common_back"))
@@ -1084,52 +1082,67 @@ private struct PasscodeKeypadPreview: View {
 
     private func keyButton(_ digit: String, side: CGFloat, cardSize: CGSize) -> some View {
         Button {
-            JellyHaptics.tap()
+            // Feedback fires on touch-down in PasscodeLiquidKeyStyle, like the
+            // system keypad, so the release action stays silent.
         } label: {
             keyVisual(digit, side: side, cardSize: cardSize)
         }
-        .buttonStyle(JellyPressableStyle(scale: 0.92, hapticOnPress: false))
+        .buttonStyle(PasscodeLiquidKeyStyle())
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(digit)
     }
 
     @ViewBuilder
     private func keyVisual(_ digit: String, side: CGFloat, cardSize: CGSize) -> some View {
-        ZStack {
-            switch style {
-            case .translucent:
-                glassCircle
+        let cellSize = CGSize(width: cardSize.width / 3, height: cardSize.height / 4)
+        switch style {
+        case .translucent:
+            ZStack {
+                glassCircle(side: side)
                 if backgroundImage != nil {
                     photoSlice(digit, side: side, cardSize: cardSize)
                     Circle()
                         .fill(Color.white.opacity(0.10))
                 }
-            case .wholePhoto(let photo):
-                glassCircle
+            }
+            .frame(width: side, height: side)
+            .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+            )
+        case .wholePhoto(let photo):
+            ZStack {
+                glassCircle(side: side)
                 Image(uiImage: photo)
                     .resizable()
                     .scaledToFit()
                     .padding(side * 0.15)
                     .opacity(0.90)
-            case .themeKeys(let keys):
+            }
+            .frame(width: side, height: side)
+            .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+            )
+        case .themeKeys(let keys):
+            // Theme keys are slices of one keypad-sized image (305×287 each):
+            // tile them edge to edge so the picture stays whole, exactly as
+            // TelephonyUI lays them out on the phone.
+            ZStack {
                 if let image = keys[digit] {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: side, height: side)
-                    Circle()
-                        .fill(Color.white.opacity(0.10))
+                        .frame(width: cellSize.width, height: cellSize.height)
+                        .clipped()
                 } else {
-                    glassCircle
+                    glassCircle(side: side)
                 }
             }
+            .frame(width: cellSize.width, height: cellSize.height)
         }
-        .frame(width: side, height: side)
-        .clipShape(Circle())
-        .overlay(
-            Circle()
-                .strokeBorder(Color.white.opacity(0.20), lineWidth: 1)
-        )
     }
 
     /// The picture slice that sits on the button at this digit's keypad
@@ -1167,12 +1180,88 @@ private struct PasscodeKeypadPreview: View {
         return (value / 3, value % 3)
     }
 
-    private var glassCircle: some View {
-        ZStack {
-            Circle().fill(.ultraThinMaterial)
-            Circle().fill(Color.white.opacity(0.07))
-            Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+    /// Adaptive glass key face: real Liquid Glass on iOS 26+, light refracted
+    /// gradient on older systems (no material blur per key, so the preview
+    /// stays 60 fps even while pinching the photo).
+    @ViewBuilder
+    private func glassCircle(side: CGFloat) -> some View {
+        if #available(iOS 26.0, *) {
+            Circle()
+                .fill(Color.white.opacity(0.015))
+                .frame(width: side, height: side)
+                .glassEffect(.regular.tint(Color.white.opacity(0.05)), in: Circle())
+        } else {
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.22),
+                                Color.white.opacity(0.07),
+                                Color.white.opacity(0.13)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color.white.opacity(0.26), Color.clear],
+                            center: .topLeading,
+                            startRadius: 0,
+                            endRadius: max(side * 0.55, 1)
+                        )
+                    )
+                Circle()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.55),
+                                Color.white.opacity(0.12),
+                                Color.white.opacity(0.26)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .frame(width: side, height: side)
         }
+    }
+}
+
+/// Press response for passcode preview keys: the key sinks and bends light like
+/// a glass dome, with a crisp haptic on touch-down instead of on release.
+private struct PasscodeLiquidKeyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        return configuration.label
+            .scaleEffect(pressed ? 0.90 : 1)
+            .brightness(pressed ? 0.07 : 0)
+            .overlay {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color.white.opacity(pressed ? 0.46 : 0),
+                                Color.white.opacity(pressed ? 0.16 : 0),
+                                Color.clear
+                            ],
+                            center: .topLeading,
+                            startRadius: 0,
+                            endRadius: 90
+                        )
+                    )
+                    .blendMode(.screen)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: Color.white.opacity(pressed ? 0.24 : 0), radius: pressed ? 12 : 0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.62), value: pressed)
+            .onChange(of: pressed) { isPressed in
+                if isPressed { JellyHaptics.glass() }
+            }
     }
 }
 

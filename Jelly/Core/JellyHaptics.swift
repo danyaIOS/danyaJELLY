@@ -10,6 +10,7 @@ import UIKit
 
 enum JellyHaptics {
     private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
+    private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
     private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
     private static let selectionGenerator = UISelectionFeedbackGenerator()
@@ -19,6 +20,12 @@ enum JellyHaptics {
     static func tap() {
         lightGenerator.prepare()
         lightGenerator.impactOccurred(intensity: 0.7)
+    }
+
+    /// Crisp glass click for keys of the interactive passcode preview.
+    static func glass() {
+        rigidGenerator.prepare()
+        rigidGenerator.impactOccurred(intensity: 0.62)
     }
 
     /// Soft tap for secondary controls and toggles that should feel gentle.

@@ -105,8 +105,7 @@ struct RecentlyDeletedView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 40, height: 40)
-                    .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    .jellyGlassCircle(tint: Color.white.opacity(0.06), interactive: true)
             }
             .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("common_back"))

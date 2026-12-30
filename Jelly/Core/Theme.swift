@@ -79,10 +79,123 @@ enum JellyAccent {
     }
 }
 
+/// Runtime glass capability tiers, so the same surfaces look like Liquid Glass
+/// on every supported iOS without recomputing heavy blurs on weak hardware:
+/// - `native` (iOS 26+): system Liquid Glass, GPU-batched by the OS.
+/// - `frosted` (newer devices): one thin material blur + specular rim.
+/// - `light` (older devices, low power, reduce transparency): pre-composed
+///   smoked glass gradients — no blur passes at all, 60 fps everywhere.
+enum JellyGlassSupport {
+    enum Tier {
+        case native
+        case frosted
+        case light
+    }
+
+    static let tier: Tier = {
+        if #available(iOS 26.0, *) { return .native }
+        if UIAccessibility.isReduceTransparencyEnabled { return .light }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { return .light }
+        return ProcessInfo.processInfo.physicalMemory >= 2_800_000_000 ? .frosted : .light
+    }()
+
+    static var prefersReducedMotion: Bool {
+        UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
+    /// Animated backdrops only where they stay cheap: on iOS 26 the system
+    /// glass batches blurring, below that blur-backed cards re-sample the
+    /// backdrop every frame, so only newer hardware keeps the motion.
+    static var allowsAnimatedBackdrop: Bool {
+        if prefersReducedMotion { return false }
+        if #available(iOS 26.0, *) { return true }
+        if UIAccessibility.isReduceTransparencyEnabled { return false }
+        return ProcessInfo.processInfo.physicalMemory >= 5_500_000_000
+    }
+}
+
+/// The fallback Liquid Glass material used below iOS 26. Layered so it reads
+/// as thick glass instead of a flat gray card, with a single composited shadow
+/// to keep scrolling smooth.
+struct JellyGlassShapeSurface<S: InsettableShape>: View {
+    let shape: S
+    var tint: Color?
+    var castsShadow: Bool = true
+
+    var body: some View {
+        let tier = JellyGlassSupport.tier
+        ZStack {
+            switch tier {
+            case .frosted:
+                shape.fill(.ultraThinMaterial)
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.10),
+                            Color.white.opacity(0.02),
+                            Color.black.opacity(0.18)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            case .light, .native:
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.17, green: 0.17, blue: 0.19).opacity(0.90),
+                            Color(red: 0.075, green: 0.075, blue: 0.085).opacity(0.94)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            }
+            if let tint {
+                shape.fill(tint)
+            }
+            // Soft liquid sheen pooling in the top-leading corner.
+            shape.fill(
+                RadialGradient(
+                    colors: [
+                        Color.white.opacity(tier == .light ? 0.12 : 0.16),
+                        Color.white.opacity(0.025),
+                        Color.clear
+                    ],
+                    center: .topLeading,
+                    startRadius: 0,
+                    endRadius: 150
+                )
+            )
+            // Refracting rim: bright edge on the lit side, faint bounce opposite.
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(0.38),
+                        Color.white.opacity(0.08),
+                        Color.white.opacity(0.04),
+                        Color.white.opacity(0.18)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1
+            )
+        }
+        .compositingGroup()
+        .shadow(
+            color: Color.black.opacity(castsShadow ? 0.30 : 0),
+            radius: castsShadow ? 14 : 0,
+            x: 0,
+            y: castsShadow ? 8 : 0
+        )
+    }
+}
+
 struct JellyBackground: View {
     /// Animated only where it is the main screen backdrop: full-screen sheets and
     /// Settings use the static variant so Liquid Glass cards stop re-blurring every frame.
-    var animated: Bool = true
+    var animated: Bool = false
     @State private var animate = false
 
     var body: some View {
@@ -153,9 +266,7 @@ struct JellyBackground: View {
         }
         .ignoresSafeArea()
         .onAppear {
-            guard animated,
-                  !UIAccessibility.isReduceMotionEnabled,
-                  !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+            guard animated, !JellyGlassSupport.prefersReducedMotion else { return }
             withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
                 animate = true
             }
@@ -286,39 +397,56 @@ extension View {
         }
     }
 
-    /// Applies the Jelly glass surface: Liquid Glass on iOS 26+, cheap solid gradient below.
+    /// Applies the Jelly glass surface: Liquid Glass on iOS 26+, adaptive
+    /// material or smoked-glass fallback below, tuned per device tier.
     @ViewBuilder
-    func jellyGlass(cornerRadius: CGFloat = 28, tint: Color? = nil) -> some View {
+    func jellyGlass(cornerRadius: CGFloat = 28, tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             self.glassEffect(
-                .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.35)),
+                interactive
+                    ? .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.35)).interactive()
+                    : .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.35)),
                 in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             )
         } else {
-            self
-                .background(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.13, green: 0.13, blue: 0.14).opacity(0.94),
-                            Color(red: 0.07, green: 0.07, blue: 0.08).opacity(0.94)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            self.background {
+                JellyGlassShapeSurface(
+                    shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                    tint: tint
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.22), Color.white.opacity(0.04)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 10)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func jellyGlassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(
+                interactive
+                    ? .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.30)).interactive()
+                    : .regular.tint(tint ?? JellyPalette.darkGray.opacity(0.30)),
+                in: Capsule()
+            )
+        } else {
+            self.background {
+                JellyGlassShapeSurface(shape: Capsule(), tint: tint, castsShadow: false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func jellyGlassCircle(tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(
+                interactive
+                    ? .regular.tint(tint ?? Color.white.opacity(0.06)).interactive()
+                    : .regular.tint(tint ?? Color.white.opacity(0.06)),
+                in: Circle()
+            )
+        } else {
+            self.background {
+                JellyGlassShapeSurface(shape: Circle(), tint: tint, castsShadow: false)
+            }
         }
     }
 }
@@ -357,10 +485,27 @@ struct JellyPrimaryButtonStyle: ButtonStyle {
                 LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: Capsule()
             )
+            .overlay(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.48),
+                                Color.white.opacity(0.10),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                    .blendMode(.screen)
+                    .allowsHitTesting(false)
+            )
             .overlay(Capsule().strokeBorder(Color.white.opacity(textColor == .black ? 0.45 : 0.35), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.88 : 1)
+            .brightness(configuration.isPressed ? 0.06 : 0)
+            .opacity(configuration.isPressed ? 0.9 : 1)
             .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { pressed in
                 if pressed { JellyHaptics.tap() }
@@ -375,11 +520,7 @@ struct JellySecondaryButtonStyle: ButtonStyle {
             .foregroundColor(.white)
             .padding(.vertical, 11)
             .padding(.horizontal, 16)
-            .background(
-                JellyPalette.darkGray.opacity(configuration.isPressed ? 0.95 : 0.78),
-                in: Capsule()
-            )
-            .overlay(Capsule().strokeBorder(JellyPalette.gray.opacity(0.55), lineWidth: 1))
+            .jellyGlassCapsule(tint: Color.white.opacity(0.055), interactive: true)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { pressed in

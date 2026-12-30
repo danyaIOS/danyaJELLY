@@ -75,8 +75,7 @@ struct EngineView: View {
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(.white)
                     .frame(width: 42, height: 42)
-                    .background(JellyPalette.darkGray.opacity(0.85), in: Circle())
-                    .overlay(Circle().strokeBorder(JellyPalette.gray.opacity(0.5), lineWidth: 1))
+                    .jellyGlassCircle(tint: Color.white.opacity(0.06), interactive: true)
             }
             .buttonStyle(JellyPressableStyle(scale: 0.9, hapticOnPress: false))
             .accessibilityLabel(loc.t("common_back"))

@@ -14,7 +14,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            JellyBackground()
+            JellyBackground(animated: JellyGlassSupport.allowsAnimatedBackdrop)
             HomeView(settingsOpen: showSettings, onOpenSettings: openSettings)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 

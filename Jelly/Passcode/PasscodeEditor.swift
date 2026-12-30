@@ -251,8 +251,11 @@ enum PasscodeThemeRenderer {
     }
 
     /// Preview picture for the library tile: a small keypad with the theme.
-    static func previewImage(keys: [String: Data]) -> Data? {
-        let size = CGSize(width: 360, height: 480)
+    /// Sliced themes are tiled edge to edge like TelephonyUI draws them, so a
+    /// photo theme stays one whole picture instead of being cut into circles.
+    static func previewImage(keys: [String: Data], sliced: Bool = true) -> Data? {
+        let width: CGFloat = 360
+        let size = CGSize(width: width, height: (width / PasscodeImageTools.keypadAspect).rounded())
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
         format.opaque = true
@@ -261,32 +264,48 @@ enum PasscodeThemeRenderer {
             let cg = context.cgContext
             UIColor(white: 0.055, alpha: 1).setFill()
             cg.fill(CGRect(origin: .zero, size: size))
-            let keySide: CGFloat = 84
-            let spacing: CGFloat = 14
-            let rowGap: CGFloat = 10
-            let startX = (size.width - (keySide * 3 + spacing * 2)) / 2
-            let startY: CGFloat = 48
-            for digit in ["1", "2", "3", "4", "5", "6", "7", "8", "9"] {
-                guard let data = keys[digit],
-                      let image = PasscodeImageTools.previewKeyImage(data: data, digit: digit) else { continue }
-                let position = gridPosition(for: digit)
-                let rect = CGRect(
-                    x: startX + CGFloat(position.col) * (keySide + spacing),
-                    y: startY + CGFloat(position.row) * (keySide + spacing + rowGap),
-                    width: keySide,
-                    height: keySide
-                )
-                drawCircular(image, in: rect, context: cg)
-            }
-            if let zeroData = keys["0"],
-               let zeroImage = PasscodeImageTools.previewKeyImage(data: zeroData, digit: "0") {
-                let rect = CGRect(
-                    x: startX + (keySide + spacing),
-                    y: startY + 3 * (keySide + spacing + rowGap),
-                    width: keySide,
-                    height: keySide
-                )
-                drawCircular(zeroImage, in: rect, context: cg)
+            if sliced {
+                let cellW = size.width / 3
+                let cellH = size.height / 4
+                for digit in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] {
+                    guard let data = keys[digit],
+                          let image = PasscodeImageTools.previewKeyImage(data: data, digit: digit) else { continue }
+                    let position = gridPosition(for: digit)
+                    let rect = CGRect(
+                        x: CGFloat(position.col) * cellW,
+                        y: CGFloat(position.row) * cellH,
+                        width: cellW,
+                        height: cellH
+                    )
+                    drawFill(image, in: rect)
+                }
+            } else {
+                let keySide: CGFloat = 84
+                let spacing: CGFloat = 14
+                let startX = (size.width - (keySide * 3 + spacing * 2)) / 2
+                let startY: CGFloat = 40
+                for digit in ["1", "2", "3", "4", "5", "6", "7", "8", "9"] {
+                    guard let data = keys[digit],
+                          let image = PasscodeImageTools.previewKeyImage(data: data, digit: digit) else { continue }
+                    let position = gridPosition(for: digit)
+                    let rect = CGRect(
+                        x: startX + CGFloat(position.col) * (keySide + spacing),
+                        y: startY + CGFloat(position.row) * (keySide + spacing),
+                        width: keySide,
+                        height: keySide
+                    )
+                    drawCircular(image, in: rect, context: cg)
+                }
+                if let zeroData = keys["0"],
+                   let zeroImage = PasscodeImageTools.previewKeyImage(data: zeroData, digit: "0") {
+                    let rect = CGRect(
+                        x: startX + (keySide + spacing),
+                        y: startY + 3 * (keySide + spacing),
+                        width: keySide,
+                        height: keySide
+                    )
+                    drawCircular(zeroImage, in: rect, context: cg)
+                }
             }
         }.pngData()
     }
@@ -295,6 +314,19 @@ enum PasscodeThemeRenderer {
         if digit == "0" { return (3, 1) }
         let value = (Int(digit) ?? 1) - 1
         return (value / 3, value % 3)
+    }
+
+    private static func drawFill(_ image: UIImage, in rect: CGRect) {
+        guard image.size.width > 0, image.size.height > 0 else { return }
+        let scale = max(rect.width / image.size.width, rect.height / image.size.height)
+        let width = image.size.width * scale
+        let height = image.size.height * scale
+        image.draw(in: CGRect(
+            x: rect.midX - width / 2,
+            y: rect.midY - height / 2,
+            width: width,
+            height: height
+        ))
     }
 
     private static func drawFit(_ image: UIImage, in rect: CGRect) {

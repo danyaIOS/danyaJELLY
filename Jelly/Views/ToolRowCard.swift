@@ -90,7 +90,7 @@ struct ToolRowCard: View {
             }
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035))
+            .jellyGlass(cornerRadius: 22, tint: Color.white.opacity(0.035), interactive: true)
         }
         .buttonStyle(JellyPressableStyle(scale: 0.98))
     }

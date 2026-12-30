@@ -72,11 +72,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.0"
+          TAG="v1.0.4"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" Jelly.ipa --clobber
           else
             gh release create "$TAG" Jelly.ipa \
-              --title "Jelly 1.0.0" \
-              --notes "Unsigned Jelly IPA for sideloading (SideStore, AltStore, ESign, Sideloadly). Supports iOS 15.0 – 27.3 via the hotd0g engine. Includes Russian/English UI and persistent .tendies wallpaper vault."
+              --title "Jelly 1.0.4" \
+              --notes "Jelly 1.0.4 — unsigned ad-hoc IPA for sideloading (TrollStore, SideStore, AltStore, ESign, Feather, Sideloadly). Supports iOS 15.0 – 27.3 via the hotd0g engine. Includes Russian/English UI, Liquid Glass interface, passcode theme editor with catalog previews, wallet cards and My Cards, .tendies wallpaper vault with soft SpringBoard respring refresh, and Recently Deleted."
           fi

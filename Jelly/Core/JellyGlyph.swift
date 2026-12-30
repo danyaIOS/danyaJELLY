@@ -316,11 +316,25 @@ struct JellyGlyph: View {
             stroke(poly([(12, 15.0), (12, 17.2)]), width: 1.6)
 
         case .refresh:
+            // Clean circular arrow: 280° arc with a single solid arrowhead.
+            let center = CGPoint(x: 12, y: 12)
+            let radius: CGFloat = 7.2
             var arc = Path()
-            arc.addArc(center: CGPoint(x: 12, y: 12), radius: 7.4, startAngle: .degrees(-58), endAngle: .degrees(232), clockwise: false)
-            stroke(arc)
-            stroke(poly([(16.6, 4.4), (18.9, 8.2), (14.4, 8.9)]), width: 1.7)
-            stroke(poly([(12, 8.2), (12, 12.2), (14.8, 14.0)]), width: 1.6)
+            arc.addArc(center: center, radius: radius, startAngle: .degrees(-35), endAngle: .degrees(250), clockwise: false)
+            stroke(arc, width: 2.0)
+            let endAngle: CGFloat = 250 * .pi / 180
+            let endPoint = CGPoint(x: center.x + cos(endAngle) * radius, y: center.y + sin(endAngle) * radius)
+            let direction = CGPoint(x: -sin(endAngle), y: cos(endAngle))
+            let perpendicular = CGPoint(x: -direction.y, y: direction.x)
+            let tip = CGPoint(x: endPoint.x + direction.x * 2.8, y: endPoint.y + direction.y * 2.8)
+            let wingA = CGPoint(x: endPoint.x + perpendicular.x * 2.5, y: endPoint.y + perpendicular.y * 2.5)
+            let wingB = CGPoint(x: endPoint.x - perpendicular.x * 2.5, y: endPoint.y - perpendicular.y * 2.5)
+            var head = Path()
+            head.move(to: tip)
+            head.addLine(to: wingA)
+            head.addLine(to: wingB)
+            head.closeSubpath()
+            fill(head)
 
         case .shield:
             var shield = Path()

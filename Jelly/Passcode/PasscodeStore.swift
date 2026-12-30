@@ -480,6 +480,10 @@ final class PasscodeStore: ObservableObject {
     @Published var guide: PasscodeGuide?
     @Published var applying = false
     @Published private(set) var selectedKeys: [String: UIImage] = [:]
+    /// Full keypad-aspect artwork rebuilt from the theme's key slices, used as
+    /// the continuous preview background so catalog themes look exactly like
+    /// they do in the editor and on the phone.
+    @Published private(set) var selectedArtwork: UIImage?
 
     private let fm = FileManager.default
     let vaultRoot: URL
@@ -612,6 +616,7 @@ final class PasscodeStore: ObservableObject {
 
     private func refreshSelectedKeys() {
         selectedKeys = [:]
+        selectedArtwork = nil
         guard let theme = selectedTheme, !theme.keyFiles.isEmpty else { return }
         var result: [String: UIImage] = [:]
         for (digit, file) in theme.keyFiles {
@@ -622,10 +627,14 @@ final class PasscodeStore: ObservableObject {
             }
         }
         selectedKeys = result
+        if theme.backgroundFile == nil {
+            selectedArtwork = PasscodeThemeRenderer.composeCanvas(keys: result)
+        }
     }
 
     private func clearSelectedKeys() {
         selectedKeys = [:]
+        selectedArtwork = nil
     }
 
     /// Creates a theme from a .passthm file URL (import or catalog download).

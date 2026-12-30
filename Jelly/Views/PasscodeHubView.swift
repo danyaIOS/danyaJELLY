@@ -487,6 +487,11 @@ struct PasscodeHubView: View {
                     style = .translucent
                     background = photo
                 }
+            } else if let artwork = passcode.selectedArtwork {
+                // Show catalog artwork the same way the editor does: one whole
+                // picture with round glass keys on top, never cut into pieces.
+                style = .translucent
+                background = artwork
             } else {
                 style = .themeKeys(passcode.selectedKeys)
             }
@@ -650,6 +655,21 @@ struct PasscodeHubView: View {
             }
             .buttonStyle(JellySecondaryButtonStyle())
             .disabled(passcode.applying)
+
+            if draftImage != nil {
+                Button {
+                    JellyHaptics.soft()
+                    clearDraft()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "xmark")
+                        Text(loc.t("passcode_exit_editor"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(JellySecondaryButtonStyle())
+                .disabled(passcode.applying)
+            }
         }
     }
 

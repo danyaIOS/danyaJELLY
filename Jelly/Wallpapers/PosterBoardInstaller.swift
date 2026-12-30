@@ -99,6 +99,7 @@ enum PosterBoardInstaller {
         var usedExt: String?
         let collectionsTarget = collectionsTargetProvider(engine: engine, extensionsRoot: extensionsRoot)
         cleanupDuplicateCopies(keeping: collectionsTarget, groups: knownGroups, engine: engine, extensionsRoot: extensionsRoot)
+        cleanupDuplicateIdentifiers(keeping: collectionsTarget, engine: engine, extensionsRoot: extensionsRoot)
         if !replacingIDs.isEmpty {
             let oldIdentifiers = descriptorIdentifiers(for: replacingIDs, engine: engine, extensionsRoot: extensionsRoot)
             removeDescriptors(ids: replacingIDs, engine: engine, extensionsRoot: extensionsRoot)
@@ -405,6 +406,41 @@ enum PosterBoardInstaller {
                 if let identifier = descriptorIdentifier(of: dir, engine: engine), identifiers.contains(identifier) {
                     try? engine.removeItem(dir.path)
                 }
+            }
+        }
+    }
+
+    /// Removes leftover duplicates from older builds that are no longer in the
+    /// pack index (so `knownGroups` cannot see them): any wallpaper identifier
+    /// in Jelly's own numeric range that exists more than once across/in the
+    /// Collections providers is reduced to the copy in the active provider.
+    private static func cleanupDuplicateIdentifiers(
+        keeping targetExt: String,
+        engine: Hotd0gCore,
+        extensionsRoot: URL
+    ) {
+        let providers = collectionsProviders(engine: engine, extensionsRoot: extensionsRoot)
+        guard providers.count > 0 else { return }
+        var byIdentifier: [String: [(provider: String, dir: URL)]] = [:]
+        for provider in providers {
+            let descriptors = extensionsRoot
+                .appendingPathComponent(provider, isDirectory: true)
+                .appendingPathComponent("descriptors", isDirectory: true)
+            _ = try? engine.ensureAccess(to: descriptors.path, writable: true)
+            guard engine.isDirectory(descriptors.path) else { continue }
+            for name in (try? engine.listDirectory(descriptors.path)) ?? [] {
+                let dir = descriptors.appendingPathComponent(name, isDirectory: true)
+                guard let identifier = descriptorIdentifier(of: dir, engine: engine),
+                      let numeric = Int(identifier),
+                      numeric >= 10_000,
+                      numeric <= 99_999 else { continue }
+                byIdentifier[identifier, default: []].append((provider, dir))
+            }
+        }
+        for (_, copies) in byIdentifier where copies.count > 1 {
+            let keeper = copies.first(where: { $0.provider.caseInsensitiveCompare(targetExt) == .orderedSame }) ?? copies[0]
+            for copy in copies where copy.dir.path != keeper.dir.path {
+                try? engine.removeItem(copy.dir.path)
             }
         }
     }

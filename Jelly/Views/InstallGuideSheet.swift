@@ -70,7 +70,7 @@ struct InstallGuideSheet: View {
     private var refreshNotice: some View {
         GlassCard(tint: JellyPalette.white.opacity(0.08), padding: 12) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "arrow.up.forward.app.fill")
+                Image(systemName: "arrow.clockwise")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
                     .frame(width: 22, height: 22)
@@ -143,7 +143,7 @@ struct InstallGuideSheet: View {
         GlassCard(tint: JellyAccent.blue.opacity(0.10), padding: 12) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "arrow.up.forward.app.fill")
+                    Image(systemName: "arrow.clockwise")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: 22, height: 22)
@@ -158,11 +158,11 @@ struct InstallGuideSheet: View {
                     }
                 }
                 Button {
-                    dismissGuide(openPosterBoard: true)
+                    dismissGuide(respring: true)
                 } label: {
                     HStack(spacing: 7) {
-                        Image(systemName: "arrow.up.forward.app.fill")
-                        Text(loc.t("wallpaper_open_posterboard"))
+                        Image(systemName: "arrow.clockwise")
+                        Text(loc.t("wallpaper_respring"))
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -189,30 +189,27 @@ struct InstallGuideSheet: View {
     private var footer: some View {
         VStack(spacing: 8) {
             Button {
-                dismissGuide(openPosterBoard: guide.justInstalled)
+                if guide.justInstalled {
+                    dismissGuide(respring: true)
+                } else {
+                    dismissGuide(openPosterBoard: false)
+                }
             } label: {
-                Text(loc.t(guide.justInstalled ? "wallpaper_open_posterboard" : "common_done"))
-                    .font(.system(size: 15.5, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(JellyPalette.buttonGradient, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                HStack(spacing: 7) {
+                    if guide.justInstalled {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    Text(loc.t(guide.justInstalled ? "wallpaper_respring" : "common_done"))
+                }
+                .font(.system(size: 15.5, weight: .semibold, design: .rounded))
+                .foregroundColor(.black)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(JellyPalette.buttonGradient, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
             }
             .buttonStyle(JellyPressableStyle(scale: 0.97))
-            if guide.justInstalled {
-                Button {
-                    dismissGuide(respring: true)
-                } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "arrow.clockwise")
-                        Text(loc.t("wallpaper_respring"))
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(JellySecondaryButtonStyle())
-            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)

@@ -706,6 +706,15 @@ final class Hotd0gEngine: ObservableObject {
 
     let core = Hotd0gCore()
 
+    private static let activationFlagKey = "jelly.engine.activationInProgress"
+
+    init() {
+        if UserDefaults.standard.bool(forKey: Self.activationFlagKey) {
+            UserDefaults.standard.set(false, forKey: Self.activationFlagKey)
+            phase = .failed("crashed")
+        }
+    }
+
     var isActive: Bool { phase == .active }
     var isWorking: Bool { phase == .working }
 
@@ -717,9 +726,17 @@ final class Hotd0gEngine: ObservableObject {
         #endif
     }
 
+    var isPad: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+    }
+
+    /// hotd0g supports iOS 15.0 – 27.3. Running it on a newer iOS (27.4+, 28
+    /// betas) or an iPad can crash the process, so refuse early instead.
     var isSupported: Bool {
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        return (15...27).contains(version.majorVersion)
+        if version.majorVersion >= 15 && version.majorVersion <= 26 { return true }
+        if version.majorVersion == 27 && version.minorVersion <= 3 { return true }
+        return false
     }
 
     var osVersionText: String {
@@ -754,15 +771,20 @@ final class Hotd0gEngine: ObservableObject {
 
     func activate() {
         guard !isWorking else { return }
-        guard isSupported else {
-            phase = .failed("unsupported")
-            return
-        }
         if isSimulator {
             phase = .failed("simulator")
             return
         }
+        if isPad {
+            phase = .failed("ipad")
+            return
+        }
+        guard isSupported else {
+            phase = .failed("unsupported")
+            return
+        }
         phase = .working
+        UserDefaults.standard.set(true, forKey: Self.activationFlagKey)
         let core = self.core
         Task {
             let outcome = await Task.detached(priority: .userInitiated) { core.activate() }.value
@@ -790,6 +812,7 @@ final class Hotd0gEngine: ObservableObject {
     }
 
     private func apply(_ outcome: EngineActivationOutcome) {
+        UserDefaults.standard.set(false, forKey: Self.activationFlagKey)
         identity = outcome.identity
         libraryOK = outcome.libraryOK
         containersOK = outcome.containersOK

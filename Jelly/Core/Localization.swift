@@ -49,7 +49,9 @@ final class Localizer: ObservableObject {
         guard let key = key else { return nil }
         switch key {
         case "simulator": return t("engine_simulator")
+        case "ipad": return t("engine_ipad")
         case "unsupported": return t("engine_unsupported")
+        case "crashed": return t("engine_error_crashed")
         case "no_carrier", "carrier": return t("engine_error_carrier")
         case "need_carrier": return t("engine_error_need_carrier")
         case "carrier_pick": return t("engine_carrier_pick_failed")
@@ -82,7 +84,9 @@ final class Localizer: ObservableObject {
         "engine_activate": "Активировать движок",
         "engine_retry": "Проверить снова",
         "engine_simulator": "В симуляторе движок hotd0g недоступен — откройте Jelly на iPhone.",
+        "engine_ipad": "На iPad движок hotd0g не поддерживается — откройте Jelly на iPhone.",
         "engine_unsupported": "Эта версия iOS вне диапазона hotd0g (15.0 – 27.3).",
+        "engine_error_crashed": "Прошлый запуск движка прервался — приложение закрылось. Убедитесь, что iOS в диапазоне 15.0 – 27.3, Jelly установлен через TrollStore, SideStore или AltStore, и нажмите «Проверить снова».",
         "engine_library_access": "Доступ к Library",
         "engine_containers_access": "Доступ к контейнерам",
         "engine_granted": "Есть",
@@ -124,6 +128,7 @@ final class Localizer: ObservableObject {
         "shortcuts_denied": "Запрещено",
         "shortcuts_restricted": "Ограничено",
         "shortcuts_not_determined": "Не запрошено",
+        "shortcuts_unavailable": "Недоступно в этой подписи",
         "shortcuts_request": "Запросить доступ Siri",
         "shortcuts_open_settings": "Открыть настройки Siri и поиска",
         "shortcuts_note": "Служба «Быстрых команд» нужна движку hotd0g. Если она не отвечает, разрешите доступ Siri и включите Siri и поиск для Jelly, затем перезагрузите iPhone.",
@@ -508,7 +513,9 @@ final class Localizer: ObservableObject {
         "engine_activate": "Activate engine",
         "engine_retry": "Check again",
         "engine_simulator": "The hotd0g engine is unavailable in the simulator — open Jelly on an iPhone.",
+        "engine_ipad": "The hotd0g engine does not support iPad — open Jelly on an iPhone.",
         "engine_unsupported": "This iOS version is outside the hotd0g range (15.0 – 27.3).",
+        "engine_error_crashed": "The previous engine launch was interrupted — the app closed. Make sure iOS is within 15.0 – 27.3, that Jelly was installed with TrollStore, SideStore or AltStore, then tap “Check again”.",
         "engine_library_access": "Library access",
         "engine_containers_access": "Containers access",
         "engine_granted": "Granted",
@@ -550,6 +557,7 @@ final class Localizer: ObservableObject {
         "shortcuts_denied": "Denied",
         "shortcuts_restricted": "Restricted",
         "shortcuts_not_determined": "Not requested",
+        "shortcuts_unavailable": "Unavailable with this signing",
         "shortcuts_request": "Request Siri access",
         "shortcuts_open_settings": "Open Siri & Search settings",
         "shortcuts_note": "The Shortcuts service powers the hotd0g engine. If it does not respond, allow Siri access, turn on Siri & Search for Jelly and restart the iPhone.",

@@ -110,6 +110,7 @@ BOOL hd_has_carrier(void) {
 NSDictionary *hd_signing_info(void) {
     NSMutableDictionary *info = [NSMutableDictionary dictionary];
 
+    @try {
     void *security = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_NOW);
     CFTypeRef (*createFromSelf)(CFAllocatorRef) =
         security ? (CFTypeRef (*)(CFAllocatorRef))dlsym(security, "SecTaskCreateFromSelf") : NULL;
@@ -181,6 +182,10 @@ NSDictionary *hd_signing_info(void) {
         siri, team.length ? team : @"-", appID.length ? appID : @"-",
         bundleMismatch ? @"NO" : @"yes",
         profile.length ? @"yes" : @"no", profileHasSiri ? @"yes" : @"no"];
+    } @catch (NSException *exception) {
+        info[@"summary"] = [NSString stringWithFormat:@"signing check failed: %@",
+            exception.reason ?: @"exception"];
+    }
     return info;
 }
 
@@ -310,9 +315,15 @@ NSDictionary *hd_connect(void) {
     id connection = nil;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-    connection = [[connectionClass alloc] performSelector:NSSelectorFromString(@"initWithMachServiceName:options:")
-                                              withObject:@"com.apple.siri.VoiceShortcuts.xpc"
-                                              withObject:nil];
+    @try {
+        connection = [[connectionClass alloc] performSelector:NSSelectorFromString(@"initWithMachServiceName:options:")
+                                                  withObject:@"com.apple.siri.VoiceShortcuts.xpc"
+                                                  withObject:nil];
+    } @catch (NSException *exception) {
+        [lock unlock];
+        return @{ @"ok": @NO, @"stage": @"connect",
+                  @"detail": [NSString stringWithFormat:@"XPC connection failed: %@", exception.reason ?: @"exception"] };
+    }
 #pragma clang diagnostic pop
     if (!connection) {
         [lock unlock];
@@ -323,35 +334,54 @@ NSDictionary *hd_connect(void) {
     // Build the interface from the daemon's real protocol so the wire signature
     // cannot be ours to get wrong; fall back to the local declaration only when
     // the framework did not load.
-    Protocol *realProtocol = NSProtocolFromString(@"VCVoiceShortcutManagerXPCInterface");
-    NSXPCInterface *interface = realProtocol
-        ? [NSXPCInterface interfaceWithProtocol:realProtocol]
-        : [NSXPCInterface interfaceWithProtocol:@protocol(HDVoiceShortcuts)];
-    L(realProtocol ? @"interface: real VCVoiceShortcutManagerXPCInterface"
-                   : @"WARNING: real protocol absent, using the local declaration");
-
-    [gConn setRemoteObjectInterface:interface];
-    [gConn setInterruptionHandler:^{
-        atomic_store(&gInterrupted, true);
-        L(@"!! XPC connection interrupted");
-    }];
-    [gConn setInvalidationHandler:^{
-        atomic_store(&gInvalidated, true);
-        L(@"!! XPC connection invalidated");
-    }];
-    [gConn resume];
+    NSXPCInterface *interface = nil;
+    @try {
+        Protocol *realProtocol = NSProtocolFromString(@"VCVoiceShortcutManagerXPCInterface");
+        interface = realProtocol
+            ? [NSXPCInterface interfaceWithProtocol:realProtocol]
+            : [NSXPCInterface interfaceWithProtocol:@protocol(HDVoiceShortcuts)];
+        L(realProtocol ? @"interface: real VCVoiceShortcutManagerXPCInterface"
+                       : @"WARNING: real protocol absent, using the local declaration");
+        Class wrapperClass = NSClassFromString(@"FPSandboxingURLWrapper");
+        if (wrapperClass) {
+            [interface setClasses:[NSSet setWithObjects:wrapperClass, [NSData class], [NSError class], nil]
+                       forSelector:NSSelectorFromString(@"resolveBookmarkData:completion:")
+                     argumentIndex:0
+                           ofReply:YES];
+        }
+        [gConn setRemoteObjectInterface:interface];
+        [gConn setInterruptionHandler:^{
+            atomic_store(&gInterrupted, true);
+            L(@"!! XPC connection interrupted");
+        }];
+        [gConn setInvalidationHandler:^{
+            atomic_store(&gInvalidated, true);
+            L(@"!! XPC connection invalidated");
+        }];
+        [gConn resume];
+        gProxy = [gConn remoteObjectProxyWithErrorHandler:^(NSError *error) {
+            NSString *detail = [NSString stringWithFormat:@"%@ %ld %@", error.domain,
+                                (long)error.code, error.localizedDescription ?: @""];
+            SetLastXPCError(detail);
+            L(@"XPC proxy error: %@", detail);
+            // The message could not be delivered, so the connection is no longer
+            // trustworthy: make the next call reconnect instead of reusing it.
+            atomic_store(&gInvalidated, true);
+            SignalPending();
+        }];
+    } @catch (NSException *exception) {
+        ResetConnectionLocked();
+        [lock unlock];
+        return @{ @"ok": @NO, @"stage": @"connect",
+                  @"detail": [NSString stringWithFormat:@"XPC setup failed: %@", exception.reason ?: @"exception"] };
+    }
+    if (!interface || !gProxy) {
+        ResetConnectionLocked();
+        [lock unlock];
+        return @{ @"ok": @NO, @"stage": @"connect", @"detail": @"could not create the Shortcuts XPC proxy" };
+    }
 
     SetLastXPCError(nil);
-    gProxy = [gConn remoteObjectProxyWithErrorHandler:^(NSError *error) {
-        NSString *detail = [NSString stringWithFormat:@"%@ %ld %@", error.domain,
-                            (long)error.code, error.localizedDescription ?: @""];
-        SetLastXPCError(detail);
-        L(@"XPC proxy error: %@", detail);
-        // The message could not be delivered, so the connection is no longer
-        // trustworthy: make the next call reconnect instead of reusing it.
-        atomic_store(&gInvalidated, true);
-        SignalPending();
-    }];
 
     // The daemon's control call (`getVoiceShortcutsWithCompletion:`) is gated by
     // `com.apple.developer.siri` AND by Apple's own signing. A sideloaded build
@@ -644,24 +674,30 @@ static BOOL ResolveOnceTimeoutOnProxy(id proxy, NSData *bookmark,
     dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
     SetLastXPCError(nil);
     BeginPending(semaphore);
-    [(id<HDVoiceShortcuts>)proxy resolveBookmarkData:bookmark
-                                         completion:^(FPSandboxingURLWrapper *wrapper,
-                                                      NSData *replyBookmark, NSError *replyError) {
-        id object = (id)wrapper;
-        if (object) {
-            @try {
-                scope = [object valueForKey:@"scope"];
-                url = [[object valueForKey:@"url"] path];
-            } @catch (NSException *exception) {
-                error = exception.reason;
+    @try {
+        [(id<HDVoiceShortcuts>)proxy resolveBookmarkData:bookmark
+                                             completion:^(FPSandboxingURLWrapper *wrapper,
+                                                          NSData *replyBookmark, NSError *replyError) {
+            id object = (id)wrapper;
+            if (object) {
+                @try {
+                    scope = [object valueForKey:@"scope"];
+                    url = [[object valueForKey:@"url"] path];
+                } @catch (NSException *exception) {
+                    error = exception.reason;
+                }
             }
-        }
-        if (replyError) {
-            error = [NSString stringWithFormat:@"%@ %ld %@", replyError.domain,
-                     (long)replyError.code, replyError.localizedDescription ?: @""];
-        }
+            if (replyError) {
+                error = [NSString stringWithFormat:@"%@ %ld %@", replyError.domain,
+                         (long)replyError.code, replyError.localizedDescription ?: @""];
+            }
+            dispatch_semaphore_signal(semaphore);
+        }];
+    } @catch (NSException *exception) {
+        error = [NSString stringWithFormat:@"XPC call raised %@: %@",
+                 exception.name ?: @"exception", exception.reason ?: @""];
         dispatch_semaphore_signal(semaphore);
-    }];
+    }
     BOOL timedOut = dispatch_semaphore_wait(semaphore,
         dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC))) != 0;
     EndPending();
@@ -1143,7 +1179,7 @@ static NSDictionary *hd_bookmark_grant(NSString *path) {
               @"handle": @(handle) };
 }
 
-NSDictionary *hd_grant_path(NSString *path) {
+static NSDictionary *hd_grant_path_inner(NSString *path) {
     if (!path.length) {
         return @{ @"ok": @NO, @"stage": @"path", @"detail": @"empty path" };
     }
@@ -1193,6 +1229,17 @@ NSDictionary *hd_grant_path(NSString *path) {
                           legacy[@"detail"] ?: @"failed"],
               @"blobswapStage": blobswapFailure[@"stage"] ?: @"",
               @"legacyStage": legacy[@"stage"] ?: @"" };
+}
+
+NSDictionary *hd_grant_path(NSString *path) {
+    @try {
+        return hd_grant_path_inner(path);
+    } @catch (NSException *exception) {
+        L(@"grant exception: %@", exception.reason ?: @"unknown");
+        return @{ @"ok": @NO, @"stage": @"exception",
+                  @"detail": [NSString stringWithFormat:@"%@: %@",
+                              exception.name ?: @"exception", exception.reason ?: @"unknown"] };
+    }
 }
 
 #pragma mark - grant cache

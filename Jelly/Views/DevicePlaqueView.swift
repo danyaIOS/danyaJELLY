@@ -14,14 +14,8 @@ struct DevicePlaqueView: View {
     @EnvironmentObject private var loc: Localizer
     let device: DeviceIdentity
 
-    @State private var glow = false
-    @State private var shimmer = false
-
     private var finishHex: UInt32 { device.finishHex ?? 0x2E3641 }
     private var finishColor: Color { Color(jellyHex: finishHex) }
-    private var motionAllowed: Bool {
-        !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
-    }
 
     private var colorText: String {
         let label = loc.t("device_color_label")
@@ -35,7 +29,6 @@ struct DevicePlaqueView: View {
         plaqueContent
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilityText)
-            .onAppear { startAnimations() }
     }
 
     // MARK: - Content
@@ -43,7 +36,7 @@ struct DevicePlaqueView: View {
     private var plaqueContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 16) {
-                DeviceArtwork(device: device, finishColor: finishColor, motionAllowed: motionAllowed)
+                DeviceArtwork(device: device, finishColor: finishColor)
 
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 6) {
@@ -101,7 +94,6 @@ struct DevicePlaqueView: View {
         .padding(18)
         .background(plaqueBackground)
         .overlay(plaqueBorder)
-        .overlay(shimmerLayer)
     }
 
     private var enginePill: some View {
@@ -139,20 +131,14 @@ struct DevicePlaqueView: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(
                     RadialGradient(
-                        colors: [finishColor.opacity(glow ? 0.22 : 0.10), Color.clear],
+                        colors: [finishColor.opacity(0.16), Color.clear],
                         center: .topTrailing,
                         startRadius: 0,
                         endRadius: 240
                     )
                 )
-                .animation(
-                    motionAllowed
-                        ? .easeInOut(duration: 3.4).repeatForever(autoreverses: true)
-                        : nil,
-                    value: glow
-                )
         }
-        .shadow(color: finishColor.opacity(glow ? 0.20 : 0.08), radius: glow ? 18 : 10, x: 0, y: 8)
+        .shadow(color: finishColor.opacity(0.14), radius: 14, x: 0, y: 8)
         .shadow(color: Color.black.opacity(0.45), radius: 14, x: 0, y: 8)
     }
 
@@ -177,19 +163,13 @@ struct DevicePlaqueView: View {
         GeometryReader { geo in
             let w = geo.size.width
             LinearGradient(
-                colors: [Color.clear, Color.white.opacity(0.06), Color.clear],
+                colors: [Color.clear, Color.white.opacity(0.04), Color.clear],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .frame(width: 68, height: geo.size.height * 1.6)
             .rotationEffect(.degrees(18))
-            .offset(x: shimmer ? w + 90 : -110, y: -geo.size.height * 0.3)
-            .animation(
-                motionAllowed
-                    ? .easeInOut(duration: 3.4).repeatForever(autoreverses: false)
-                    : nil,
-                value: shimmer
-            )
+            .offset(x: w * 0.18, y: -geo.size.height * 0.3)
         }
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .allowsHitTesting(false)
@@ -204,16 +184,6 @@ struct DevicePlaqueView: View {
         }
         return parts.joined(separator: ", ")
     }
-
-    private func startAnimations() {
-        guard motionAllowed else { return }
-        withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
-            glow = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-            shimmer = true
-        }
-    }
 }
 
 // MARK: - Floating phone pair
@@ -221,8 +191,6 @@ struct DevicePlaqueView: View {
 private struct DeviceArtwork: View {
     let device: DeviceIdentity
     let finishColor: Color
-    let motionAllowed: Bool
-    @State private var lift = false
 
     var body: some View {
         ZStack {
@@ -237,25 +205,14 @@ private struct DeviceArtwork: View {
                 .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 7)
         }
         .frame(width: 92, height: 112)
-        .offset(x: lift ? 2.5 : -2.5, y: lift ? -7 : 6)
-        .scaleEffect(lift ? 1.035 : 0.975)
+        .offset(x: -1.5, y: -1)
         .rotation3DEffect(
-            .degrees(lift ? 8 : -9),
+            .degrees(-2),
             axis: (x: 1, y: 0.55, z: 0.12),
             anchor: .center,
             perspective: 0.62
         )
-        .rotationEffect(.degrees(lift ? 3.2 : -2.8))
-        .animation(
-            motionAllowed
-                ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true)
-                : nil,
-            value: lift
-        )
-        .onAppear {
-            guard motionAllowed else { return }
-            lift = true
-        }
+        .rotationEffect(.degrees(-1.2))
     }
 }
 

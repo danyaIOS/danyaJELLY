@@ -194,19 +194,34 @@ struct JellyGlyph: View {
             stroke(poly([(10, 12.4), (14, 12.4)]), width: 1.6)
 
         case .gear:
-            stroke(Path(ellipseIn: CGRect(x: 6.4, y: 6.4, width: 11.2, height: 11.2)))
-            stroke(Path(ellipseIn: CGRect(x: 10.1, y: 10.1, width: 3.8, height: 3.8)), width: 1.6)
-            for index in 0..<8 {
-                let angle = CGFloat(index) * .pi / 4
-                let inner: CGFloat = 8.6
-                let outer: CGFloat = 10.6
-                let p1 = CGPoint(x: 12 + cos(angle) * inner, y: 12 + sin(angle) * inner)
-                let p2 = CGPoint(x: 12 + cos(angle) * outer, y: 12 + sin(angle) * outer)
-                var tooth = Path()
-                tooth.move(to: p1)
-                tooth.addLine(to: p2)
-                stroke(tooth, width: 2.3)
+            // Toothed cog silhouette with a centre hole — reads as a gear,
+            // not a sun with thin rays.
+            var gear = Path()
+            let teeth = 8
+            let step = CGFloat.pi * 2 / CGFloat(teeth)
+            let outer: CGFloat = 10.2
+            let inner: CGFloat = 7.2
+            let samples: [(offset: CGFloat, radius: CGFloat)] = [
+                (-0.34, inner), (-0.22, outer), (0.00, outer), (0.22, outer),
+                (0.34, inner), (0.50, inner)
+            ]
+            var first = true
+            for tooth in 0..<teeth {
+                let center = CGFloat(tooth) * step - .pi / 2
+                for sample in samples {
+                    let angle = center + sample.offset * step
+                    let point = CGPoint(x: 12 + cos(angle) * sample.radius, y: 12 + sin(angle) * sample.radius)
+                    if first {
+                        gear.move(to: point)
+                        first = false
+                    } else {
+                        gear.addLine(to: point)
+                    }
+                }
             }
+            gear.closeSubpath()
+            gear.addEllipse(in: CGRect(x: 12 - 2.7, y: 12 - 2.7, width: 5.4, height: 5.4))
+            context.fill(gear, with: ink, style: FillStyle(eoFill: true, antialiased: true))
 
         case .sliders:
             let rows: [(CGFloat, CGFloat)] = [(7.0, 9.0), (12.0, 15.0), (17.0, 7.0)]
@@ -353,73 +368,57 @@ struct JellyGlyph: View {
     }
 }
 
-/// Small helper for tinted glyph frames used across the app.
+/// Small helper for tinted glyph frames used across the app. Driven by a slow
+/// periodic timeline instead of repeatForever animations, so glyphs stay gently
+/// in motion without keeping the render loop at 60/120 fps (and heating the
+/// phone).
 struct JellyAnimatedGlyph: View {
     let symbol: String
     var size: CGFloat = 24
     var color: Color = .white
     var animates: Bool = true
 
-    @State private var active = false
-
     private var kind: JellyGlyphKind { JellyGlyphKind(symbol: symbol) }
 
+    private var moving: Bool {
+        animates && JellyGlassSupport.ambientMotionAllowed && kind.motion != .none
+    }
+
     var body: some View {
-        JellyGlyph(symbol: symbol, color: color)
-            .frame(width: size, height: size)
-            .rotationEffect(rotation)
-            .scaleEffect(scale)
-            .offset(y: offsetY)
-            .animation(animations ? animation : nil, value: active)
-            .onAppear {
-                guard animates, JellyGlassSupport.ambientMotionAllowed, !active else { return }
-                active = true
+        if moving {
+            TimelineView(.periodic(from: .now, by: 0.2)) { context in
+                glyph(t: context.date.timeIntervalSinceReferenceDate)
             }
-    }
-
-    private var animations: Bool {
-        animates && JellyGlassSupport.ambientMotionAllowed
-    }
-
-    private var rotation: Angle {
-        guard animations, active else { return .zero }
-        switch kind.motion {
-        case .spin: return .degrees(360)
-        case .sway: return .degrees(7)
-        default: return .degrees(0)
+        } else {
+            JellyGlyph(symbol: symbol, color: color)
+                .frame(width: size, height: size)
         }
     }
 
-    private var scale: CGFloat {
-        guard animations, active else { return 1 }
-        switch kind.motion {
-        case .pulse: return 1.07
-        case .float, .sway, .spin: return 1.03
-        case .none: return 1
-        }
-    }
-
-    private var offsetY: CGFloat {
-        guard animations, active else { return 0 }
-        switch kind.motion {
-        case .float: return -1.2
-        case .sway: return -0.6
-        default: return 0
-        }
-    }
-
-    private var animation: Animation? {
+    private func glyph(t: TimeInterval) -> some View {
+        let phase = Double(symbol.hashValue & 0xFF) / 255.0 * 6.28
+        var angle: Double = 0
+        var scale: CGFloat = 1
+        var dy: CGFloat = 0
         switch kind.motion {
         case .spin:
-            return .linear(duration: 10).repeatForever(autoreverses: false)
+            angle = (t * 7.0).truncatingRemainder(dividingBy: 360)
         case .sway:
-            return .easeInOut(duration: 2.8).repeatForever(autoreverses: true)
+            angle = sin(t * 1.15 + phase) * 6.0
+            dy = CGFloat(sin(t * 1.15 + phase)) * -0.5
+            scale = 1 + CGFloat(sin(t * 1.15 + phase)) * 0.025
         case .float:
-            return .easeInOut(duration: 3.4).repeatForever(autoreverses: true)
+            dy = CGFloat(sin(t * 1.05 + phase)) * 1.4
+            scale = 1 + CGFloat(sin(t * 1.05 + phase)) * 0.03
         case .pulse:
-            return .easeInOut(duration: 2.6).repeatForever(autoreverses: true)
+            scale = 1 + CGFloat(sin(t * 1.4 + phase)) * 0.045
         case .none:
-            return nil
+            break
         }
+        return JellyGlyph(symbol: symbol, color: color)
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(angle))
+            .scaleEffect(scale)
+            .offset(y: dy)
     }
 }

@@ -1215,25 +1215,51 @@ private struct PasscodeKeypadPreview: View {
             )
         case .themeKeys(let keys):
             // Theme keys are slices of one keypad-sized image (305×287 each);
-            // the 0 row is a single wide strip. Tile them edge to edge so the
-            // picture stays whole, layered OVER the glass key faces — exactly
-            // as TelephonyUI draws the artwork on top of the buttons. Pressing
-            // any key still sinks the tile, lights it up and clicks.
+            // the 0 row is a single wide strip. Each slice is clipped to its
+            // round key at native cell scale, so the artwork stays aligned and
+            // every key is a circle — picture inside glass buttons, never squares.
             ZStack {
-                themeKeyFace(side: side)
-                if digit == "0", let bottomRow = bottomRowImage {
-                    Image(uiImage: bottomRow)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: cardSize.width, height: cellSize.height)
+                glassCircle(side: side)
+                if digit == "0", bottomRowImage != nil {
+                    if let bottomRow = bottomRowImage {
+                        ZStack {
+                            Image(uiImage: bottomRow)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: cardSize.width, height: cellSize.height)
+                        }
+                        .frame(width: cellSize.width, height: cellSize.height)
                         .clipped()
+                        .mask(
+                            ZStack { Circle().frame(width: side, height: side) }
+                                .frame(width: cellSize.width, height: cellSize.height)
+                        )
+                    }
                 } else if let image = keys[digit] {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: cellSize.width, height: cellSize.height)
                         .clipped()
+                        .mask(
+                            ZStack { Circle().frame(width: side, height: side) }
+                                .frame(width: cellSize.width, height: cellSize.height)
+                        )
                 }
+                Circle()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.50),
+                                Color.white.opacity(0.10),
+                                Color.white.opacity(0.24)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+                    .frame(width: side, height: side)
             }
             .frame(width: cellSize.width, height: cellSize.height)
         }

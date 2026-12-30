@@ -10,11 +10,11 @@ import SwiftUI
 import UIKit
 
 enum JellyPalette {
-    static let black = Color(red: 0.03, green: 0.03, blue: 0.035)
-    static let darkGray = Color(red: 0.11, green: 0.11, blue: 0.12)
-    static let gray = Color(red: 0.36, green: 0.36, blue: 0.38)
+    static let black = Color(red: 0.012, green: 0.012, blue: 0.015)
+    static let darkGray = Color(red: 0.09, green: 0.09, blue: 0.10)
+    static let gray = Color(red: 0.33, green: 0.33, blue: 0.35)
     static let brightGray = Color(red: 0.62, green: 0.62, blue: 0.65)
-    static let lightGray = Color(red: 0.82, green: 0.82, blue: 0.84)
+    static let lightGray = Color(red: 0.86, green: 0.86, blue: 0.88)
     static let white = Color.white
     static let ok = Color(red: 0.24, green: 0.82, blue: 0.45)
     static let error = Color(red: 0.96, green: 0.36, blue: 0.36)
@@ -61,17 +61,19 @@ enum JellyAccent {
         }
     }
 
-    static let blue = Color(red: 0.16, green: 0.30, blue: 0.58)
-    static let indigo = Color(red: 0.26, green: 0.26, blue: 0.54)
-    static let plum = Color(red: 0.40, green: 0.22, blue: 0.48)
-    static let teal = Color(red: 0.10, green: 0.36, blue: 0.38)
-    static let amber = Color(red: 0.48, green: 0.34, blue: 0.14)
-    static let red = Color(red: 0.46, green: 0.18, blue: 0.20)
-    static let slate = Color(red: 0.24, green: 0.28, blue: 0.36)
+    /// Monochrome black / dark-light accent shades: no saturated colors, only
+    /// charcoal, graphite and silver highlights that sit on the black theme.
+    static let blue = Color(white: 0.36)
+    static let indigo = Color(white: 0.24)
+    static let plum = Color(white: 0.30)
+    static let teal = Color(white: 0.40)
+    static let amber = Color(white: 0.46)
+    static let red = Color(white: 0.20)
+    static let slate = Color(white: 0.15)
 
-    /// Saturated tones reserved for primary action buttons.
-    static let actionBlue = Color(red: 0.20, green: 0.44, blue: 0.96)
-    static let actionIndigo = Color(red: 0.46, green: 0.30, blue: 0.92)
+    /// Graphite action gradient with a bright glass rim (used with white text).
+    static let actionBlue = Color(white: 0.30)
+    static let actionIndigo = Color(white: 0.12)
     static var actionPair: [Color] { [actionBlue, actionIndigo] }
 
     static func pair(_ tone: Tone) -> [Color] {
@@ -101,6 +103,12 @@ enum JellyGlassSupport {
 
     static var prefersReducedMotion: Bool {
         UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
+    /// Ambient icon/background motion switch, evaluated live so changing Low
+    /// Power Mode or Reduce Motion takes effect without relaunching.
+    static var ambientMotionAllowed: Bool {
+        !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     /// Animated backdrops only where they stay cheap: on iOS 26 the system
@@ -143,8 +151,8 @@ struct JellyGlassShapeSurface<S: InsettableShape>: View {
                 shape.fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.17, green: 0.17, blue: 0.19).opacity(0.90),
-                            Color(red: 0.075, green: 0.075, blue: 0.085).opacity(0.94)
+                            Color(white: 0.13).opacity(0.92),
+                            Color(white: 0.045).opacity(0.95)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -206,7 +214,7 @@ struct JellyBackground: View {
                 LinearGradient(
                     colors: [
                         JellyPalette.black,
-                        Color(red: 0.075, green: 0.075, blue: 0.085),
+                        Color(red: 0.045, green: 0.045, blue: 0.052),
                         JellyPalette.black
                     ],
                     startPoint: .top,

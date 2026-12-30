@@ -164,8 +164,8 @@ struct SettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .semibold))
+                JellyGlyph(symbol: icon, color: .white.opacity(0.42))
+                    .frame(width: 11, height: 11)
                 Text(loc.t(titleKey).uppercased())
                     .font(.system(size: 11, weight: .bold))
                     .kerning(1.2)

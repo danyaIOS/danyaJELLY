@@ -115,9 +115,7 @@ struct HomeView: View {
                 }
                 onOpenSettings()
             } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundColor(JellyPalette.lightGray)
+                JellyAnimatedGlyph(symbol: "gearshape.fill", size: 26, color: JellyPalette.lightGray)
                     .rotationEffect(.degrees(gearRotation))
                     .shadow(color: Color.black.opacity(0.45), radius: 6, x: 0, y: 3)
                     .frame(width: 46, height: 46)
@@ -211,8 +209,8 @@ struct HomeView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .semibold))
+                JellyGlyph(symbol: icon, color: .white.opacity(0.42))
+                    .frame(width: 11, height: 11)
                 Text(loc.t(titleKey).uppercased())
                     .font(.system(size: 11, weight: .bold))
                     .kerning(1.2)

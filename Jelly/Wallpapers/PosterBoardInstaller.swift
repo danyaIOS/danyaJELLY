@@ -96,61 +96,51 @@ enum PosterBoardInstaller {
 
         var writtenIDs: [String] = []
         var usedExt: String?
-        var collectionIdentifiers = Set<String>()
-        let collectionsTarget = collectionsTargetProvider(engine: engine, extensionsRoot: extensionsRoot)
+        let collectionsTargets = collectionsTargetProviders(engine: engine, extensionsRoot: extensionsRoot)
         if !replacingIDs.isEmpty {
             removeDescriptors(ids: replacingIDs, engine: engine, extensionsRoot: extensionsRoot)
         }
         for group in groups {
             let isCollections = group.ext == collectionsLegacy || group.ext == collectionsModern
-            let targetExt = isCollections ? collectionsTarget : group.ext
+            let targetExts = isCollections ? collectionsTargets : [group.ext]
             for descriptor in group.folders {
                 let name = stableDescriptorName(for: descriptor)
                 if isCollections {
                     normalizeCollectionsDescriptor(in: descriptor)
                 }
-                if targetExt != mercuryExt {
+                let primaryExt = targetExts.first ?? group.ext
+                if primaryExt != mercuryExt {
                     // Collections wallpapers get a fresh unique numeric identity
-                    // (descending so new packs sort first), synced everywhere:
-                    // descriptor id, userInfo and every Wallpaper.plist
-                    // identifier including nested asset entries. Without the
-                    // nested sync two dynamic packs keep the same 7400/7401
-                    // asset id, overwrite each other and the gallery tile turns
-                    // black.
+                    // (descending so new packs sort first) synced across the
+                    // descriptor marker, the contents userInfo and the top-level
+                    // Wallpaper.plist identifier. Nested asset identifiers keep
+                    // pointing at the pack's .ca bundle names, as Camlo/Samae do.
                     let newID = isCollections ? nextWallpaperIdentifier() : Int.random(in: 9999...99999)
                     randomizeIdentifier(in: descriptor, newID: newID)
-                    if isCollections {
-                        collectionIdentifiers.insert(String(newID))
+                }
+                for targetExt in targetExts {
+                    let descriptorsDirectory = extensionsRoot
+                        .appendingPathComponent(targetExt, isDirectory: true)
+                        .appendingPathComponent("descriptors", isDirectory: true)
+                    let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
+                    try engine.createDirectory(descriptorsDirectory.path)
+                    if engine.itemExists(destination.path) {
+                        try? engine.removeItem(destination.path)
                     }
-                }
-                let descriptorsDirectory = extensionsRoot
-                    .appendingPathComponent(targetExt, isDirectory: true)
-                    .appendingPathComponent("descriptors", isDirectory: true)
-                let destination = descriptorsDirectory.appendingPathComponent(name, isDirectory: true)
-                try engine.createDirectory(descriptorsDirectory.path)
-                if engine.itemExists(destination.path) {
-                    try? engine.removeItem(destination.path)
-                }
-                try writeTree(from: descriptor, to: destination, engine: engine)
-                let writtenFiles = (try? engine.listDirectory(destination.path)) ?? []
-                guard !writtenFiles.isEmpty else {
-                    throw PosterInstallError.archive("The descriptor was not written to PosterBoard")
+                    try writeTree(from: descriptor, to: destination, engine: engine)
+                    let writtenFiles = (try? engine.listDirectory(destination.path)) ?? []
+                    guard !writtenFiles.isEmpty else {
+                        throw PosterInstallError.archive("The descriptor was not written to PosterBoard")
+                    }
                 }
                 if !writtenIDs.contains(name) {
                     writtenIDs.append(name)
                 }
                 if usedExt == nil {
-                    usedExt = targetExt
+                    usedExt = primaryExt
                 }
             }
         }
-        cleanupMirroredDescriptors(
-            keeping: collectionsTarget,
-            identifiers: collectionIdentifiers,
-            knownIDs: [],
-            engine: engine,
-            extensionsRoot: extensionsRoot
-        )
         if !writtenIDs.isEmpty {
             // Clear the stale gallery list and write the PosterBoard refresh
             // flags so the gallery rescans the store and lists the new pack.
@@ -319,33 +309,22 @@ enum PosterBoardInstaller {
         return defaultStoreVersion
     }
 
-    /// Picks the Collections provider PosterBoard reads on this device. On iOS
-    /// 26.4+ / iOS 27 the modern Posters provider is the active one, so it wins
-    /// whenever it exists; on older systems the legacy WallpaperKit provider is
-    /// used when it carries ProviderInfo.plist. Writing the same wallpaper into
-    /// both providers makes PosterBoard show a shadowed black duplicate tile, so
-    /// only this single active provider receives the descriptor.
-    private static func collectionsTargetProvider(engine: Hotd0gCore, extensionsRoot: URL) -> String {
-        let providers = collectionsProviders(engine: engine, extensionsRoot: extensionsRoot)
-        let legacy = providers.first { $0.caseInsensitiveCompare(collectionsLegacy) == .orderedSame }
-        let modern = providers.first { $0.caseInsensitiveCompare(collectionsModern) == .orderedSame }
-        let os = ProcessInfo.processInfo.operatingSystemVersion
-        let modernOS = os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4)
-        let target: String
-        if modernOS, let modern {
-            target = modern
-        } else if let legacy,
-                  hasProviderInfo(engine: engine, dir: extensionsRoot.appendingPathComponent(legacy, isDirectory: true)) {
-            target = legacy
-        } else if let modern {
-            target = modern
-        } else if let legacy {
-            target = legacy
-        } else {
-            target = modernOS ? collectionsModern : collectionsLegacy
+    /// Collections providers present on the device (legacy CollectionsPoster
+    /// plus the modern Posters CollectionsPosterApp created on iOS 26.4+).
+    /// Every existing one receives the same descriptor folder name and the same
+    /// identifier, matching Camlo's proven iOS 26/27 layout: whichever provider
+    /// PosterBoard reads finds the wallpaper, with no extra provider folders
+    /// created and no ProviderInfo.plist injected into the provider itself.
+    private static func collectionsTargetProviders(engine: Hotd0gCore, extensionsRoot: URL) -> [String] {
+        var providers = collectionsProviders(engine: engine, extensionsRoot: extensionsRoot)
+        if providers.isEmpty {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            let modernOS = os.majorVersion > 26 || (os.majorVersion == 26 && os.minorVersion >= 4)
+            let target = modernOS ? collectionsModern : collectionsLegacy
+            ensureProviderInfo(engine: engine, extensionsRoot: extensionsRoot, target: target)
+            providers = [target]
         }
-        ensureProviderInfo(engine: engine, extensionsRoot: extensionsRoot, target: target)
-        return target
+        return providers
     }
 
     private static let nextWallpaperIDKey = "jelly_next_wallpaper_id"
@@ -644,39 +623,21 @@ enum PosterBoardInstaller {
         }
     }
 
-    /// Rewrites every `identifier` entry in a Wallpaper.plist — the top-level
-    /// one and the nested asset entries (assets.<role>.<style>.identifier) —
-    /// keeping each value's original plist type (string or number).
+    /// Keeps the identifier's original plist type: packs and native wallpapers
+    /// use either a string ("7365") or a number for the same key. Only the
+    /// top-level identifier is renumbered; nested assets.*.identifier stays
+    /// tied to the pack's `.ca` bundle names (Camlo/Samae behaviour).
     private static func setWallpaperIdentifier(_ newID: Int, at file: URL) {
         let fm = FileManager.default
         guard let data = fm.contents(atPath: file.path),
-              let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any]
+              var plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any]
         else { return }
-
-        func rewrite(_ value: Any) -> Any {
-            if let dictionary = value as? [String: Any] {
-                var copy = dictionary
-                for key in dictionary.keys {
-                    if key == "identifier" {
-                        if dictionary[key] is String {
-                            copy[key] = String(newID)
-                        } else if dictionary[key] is NSNumber || dictionary[key] is Int {
-                            copy[key] = newID
-                        }
-                    } else if let nested = dictionary[key] {
-                        copy[key] = rewrite(nested)
-                    }
-                }
-                return copy
-            }
-            if let array = value as? [Any] {
-                return array.map { rewrite($0) }
-            }
-            return value
+        if plist["identifier"] is String {
+            plist["identifier"] = String(newID)
+        } else {
+            plist["identifier"] = newID
         }
-
-        let updated = rewrite(plist) as? [String: Any] ?? plist
-        guard let output = try? PropertyListSerialization.data(fromPropertyList: updated, format: .xml, options: 0) else { return }
+        guard let output = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) else { return }
         try? output.write(to: file)
     }
 

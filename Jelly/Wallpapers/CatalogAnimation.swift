@@ -353,7 +353,7 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
         colorPixelFormat = .bgra8Unorm
         enableSetNeedsDisplay = false
         isPaused = true
-        preferredFramesPerSecond = 60
+        preferredFramesPerSecond = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
         autoResizeDrawable = true
         delegate = self
         let center = NotificationCenter.default
@@ -364,6 +364,9 @@ final class CatalogPlayerView: MTKView, MTKViewDelegate {
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.appActive = true
             self?.updatePaused()
+        })
+        observers.append(center.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.preferredFramesPerSecond = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
         })
     }
 

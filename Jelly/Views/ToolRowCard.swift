@@ -15,8 +15,9 @@ struct ToolIconTile: View {
     var size: CGFloat = 44
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+            shape
                 .fill(
                     LinearGradient(
                         colors: colors,
@@ -26,13 +27,30 @@ struct ToolIconTile: View {
                 )
                 .frame(width: size, height: size)
                 .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                    shape
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.22), Color.white.opacity(0.02), Color.clear],
+                                startPoint: .topLeading,
+                                endPoint: .center
+                            )
+                        )
+                        .frame(width: size, height: size)
                 )
-                .shadow(color: Color.black.opacity(0.35), radius: size * 0.14, x: 0, y: size * 0.08)
-            Image(systemName: icon)
-                .font(.system(size: size * 0.40, weight: .semibold))
-                .foregroundColor(.white)
+                .overlay(
+                    shape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.42), Color.white.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                        .frame(width: size, height: size)
+                )
+                .shadow(color: Color.black.opacity(0.45), radius: size * 0.16, x: 0, y: size * 0.09)
+            JellyAnimatedGlyph(symbol: icon, size: size * 0.50, color: .white)
         }
     }
 }
